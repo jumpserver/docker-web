@@ -1,0 +1,78 @@
+name: Release Tinker
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tinker version (e.g. 0.3.3 or v0.3.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tinker-${{ startsWith(inputs.version, 'v') && inputs.version || format('v{0}', inputs.version) }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download Tinker installer
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a version such as 0.3.3 or v0.3.3"
+            exit 1
+          fi
+          version="v${VERSION#v}"
+          asset="Tinker_Installer_${version}.exe"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            --output "$asset" "https://jms-pkg.fit2cloud.com/public/$asset"
+          if [[ $(file --brief "$asset") != PE32*"for MS Windows"* ]]; then
+            echo "::error::Downloaded file is not a Windows executable"
+            exit 1
+          fi
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+          echo "TAG=tinker-$version" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$TAG" -f asset="$ASSET" \
+            -f query='query($owner: String!, $repo: String!, $tag: String!, $asset: String!) {
+              repository(owner: $owner, name: $repo) {
+                release(tagName: $tag) {
+                  isDraft
+                  releaseAssets(first: 1, name: $asset) { nodes { digest } }
+                }
+              }
+            }' --jq '.data.repository.release')
+          if [[ -z "$release" || "$release" == null ]]; then
+            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "$TAG" \
+              --notes "Windows installer for Tinker ${TAG#tinker-}." --latest=false
+            exit 0
+          fi
+
+          digest=$(sha256sum "$ASSET" | cut -d ' ' -f 1)
+          existing=$(jq -r '.releaseAssets.nodes[0].digest // empty' <<< "$release")
+          draft=$(jq -r '.isDraft' <<< "$release")
+          if [[ "$existing" != "sha256:$digest" ]]; then
+            if [[ "$draft" == true && -z "$existing" ]]; then
+              # Resume an interrupted upload to the unpublished draft.
+              gh release upload "$TAG" "$ASSET" --clobber
+            else
+              echo "::error::$TAG already exists with a missing or different installer"
+              exit 1
+            fi
+          fi
+          if [[ "$draft" == true ]]; then
+            gh release edit "$TAG" --draft=false --latest=false
+          else
+            echo "$TAG is already published with the same installer"
+          fi
