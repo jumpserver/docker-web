@@ -6,6 +6,8 @@ on:
   push:
     branches:
       - dev
+    paths:
+      - client-version.txt
 
 name: Check Dependencies Versions
 
@@ -17,8 +19,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GITHUB_TOKEN: ${{ secrets.PRIVATE_TOKEN }}
     strategy:
       matrix:
         branch: [dev]
@@ -86,24 +86,13 @@ jobs:
             }
             if (content !== previous) await writeFile(path, content);
 
-      - name: Check tinker version
+      - name: Push Client and WebLite version updates
         run: |
-          version=$(curl -s -H "Authorization: token $GITHUB_TOKEN" https://api.github.com/repos/jumpserver/tinker/releases/latest | jq -r .tag_name)
-          sed -i "s/TINKER_VERSION=.*/TINKER_VERSION=${version}/g" versions.txt
-
-      - name: Need update
-        run: |
-          need_update=0
-          if [ -n "$(git status --porcelain)" ]; then
-            need_update=1
+          if git diff --quiet -- client-version.txt; then
+            exit 0
           fi
-          echo "need_update=${need_update}" >> $GITHUB_ENV
-
-      - name: Update Client Version
-        if: env.need_update == '1'
-        run: |
-          git add client-version.txt versions.txt
-          git commit -m "Update pkg versions"
+          git add -- client-version.txt
+          git commit -m "Update Client and WebLite versions"
           if [ "$branch_exists" == "true" ]; then
             git push --force-with-lease origin pr@${{ matrix.branch }}@upgrade_client
           else
