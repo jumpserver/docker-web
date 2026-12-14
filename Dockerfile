@@ -4,7 +4,7 @@ FROM registry.fit2cloud.com/jumpserver/lina:${VERSION} as lina
 FROM registry.fit2cloud.com/jumpserver/luna:${VERSION} as luna
 FROM registry.fit2cloud.com/jumpserver/applets:${VERSION} as applets
 
-FROM nginx:1.31.9-trixie
+FROM nginx:1.31.11-trixie
 ARG TARGETARCH
 
 ARG APT_MIRROR=http://mirrors.ustc.edu.cn
