@@ -17,9 +17,10 @@ import (
 // The console stays in the jms_web network namespace. Only Core gets the
 // separate issuer socket. No password is accepted on the public subpath.
 const (
+	adapterAddress = "127.0.0.1:51980"
 	consoleAddress = "127.0.0.1:39090"
 	issuerSocket   = "/run/jumpwaf-sso/issue.sock"
-	consoleMeta    = `<meta name="jumpwaf-sso-login" data-mount="/jumpwaf/" content="/ui/#/settings/jumpwaf">`
+	consoleMeta    = `<meta name="jumpwaf-sso-login" data-mount="/jumpwaf/" data-session-check="true" content="/ui/#/settings/jumpwaf">`
 )
 
 func checkOrigin(value string) error {
@@ -114,7 +115,7 @@ func runConsole(ctx context.Context, origin string) error {
 	}
 	defer os.Remove(path)
 	args := []string{"web", "--config", path, "--socket", "/run/jumpwaf/control.sock",
-		"--assets", "/usr/share/jumpwaf/web", "--sso-socket", issuerSocket}
+		"--assets", "/usr/share/jumpwaf/web", "--sso-socket", issuerSocket, "--sso-check", adapterAddress}
 	if os.Getenv("JUMPWAF_PRIVATE_ACCESS_MONITOR") == "1" {
 		args = append(args, "--vpn-status-file", "/run/jumpwaf-vpn/status.json")
 	}

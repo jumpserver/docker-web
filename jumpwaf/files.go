@@ -13,8 +13,9 @@ import (
 )
 
 type site struct {
-	media      *dirRoot
-	core, jdmc http.Handler
+	media        *dirRoot
+	core, jdmc   http.Handler
+	sessionCheck http.Handler
 }
 
 type dirRoot struct {
@@ -74,6 +75,10 @@ func servePrivateFile(w http.ResponseWriter, r *http.Request, dir *dirRoot, name
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
+	if s.sessionCheck != nil && p == "/v1/session" {
+		s.sessionCheck.ServeHTTP(w, r)
+		return
+	}
 	if s.jdmc != nil && component(p, "jdmc") {
 		s.jdmc.ServeHTTP(w, r)
 		return

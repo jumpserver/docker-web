@@ -86,7 +86,14 @@ func run() error {
 	if os.Getenv("USE_XPACK") == "1" {
 		s.jdmc = s.backend("https://host.docker.internal:9898", false, jdmcTLS("/var/lib/jumpwaf/tls/jdmc.crt", jdmcServerName()))
 	}
-	ln, err := net.Listen("tcp4", "127.0.0.1:51980")
+	origin := os.Getenv("JUMPWAF_SSO_ORIGIN")
+	if origin != "" {
+		if err := checkOrigin(origin); err != nil {
+			return err
+		}
+		s.sessionCheck = newSessionCheck(origin)
+	}
+	ln, err := net.Listen("tcp4", adapterAddress)
 	if err != nil {
 		return err
 	}
@@ -95,10 +102,7 @@ func run() error {
 	go func() { errs <- server.Serve(ln) }()
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
-	if origin := os.Getenv("JUMPWAF_SSO_ORIGIN"); origin != "" {
-		if err := checkOrigin(origin); err != nil {
-			return err
-		}
+	if origin != "" {
 		go superviseConsole(ctx, origin)
 	}
 	daemon := exec.Command("/usr/local/bin/jumpwaf", args...)
