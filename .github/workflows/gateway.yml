@@ -1,0 +1,29 @@
+name: Enterprise Web adapter
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile-jumpwaf
+      - 'jumpwaf/**'
+      - .github/workflows/gateway.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: jumpwaf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: jumpwaf/go.sum
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly -race -count=1 ./...
+      - run: CGO_ENABLED=0 GOARCH=arm64 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/adapter" .

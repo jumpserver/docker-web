@@ -13,6 +13,10 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 | The management console, web terminal, and Linux PAM Agent downloads | **CE**, built from [`Dockerfile`](./Dockerfile) |
 | The same features plus locally hosted session playback, desktop client installers, WebLite, and applet dependencies | **EE**, built from [`Dockerfile-ee`](./Dockerfile-ee) |
 
+### Which gateway serves the enterprise portal?
+
+Community packages keep the Nginx image. An enterprise package can also build [the JumpWAF image](./Dockerfile-jumpwaf) from the same release of `web` and an approved gateway build. It copies the frontend assets from `web` and serves them directly. Only one image runs as `jms_web`. Keep the original Web image for rollback. See [the integration notes](./jumpwaf/README.md).
+
 ### What can users access, including in offline deployments?
 
 | Path | What users get |
