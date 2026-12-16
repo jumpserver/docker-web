@@ -272,8 +272,18 @@ func render(get func(string) string) ([]byte, error) {
 	} else {
 		response("gateway-console-disabled", "/jumpwaf", false, 404, "text/plain", "")
 	}
-	// The same port plan supplies Compose's host publications. Bind to Docker's
-	// target port inside the gateway, including when the external port differs.
+	if plan := get("JUMPWAF_STREAMS"); plan != "" {
+		if get("JUMPWAF_TCP_STREAMS") != "" {
+			return nil, errors.New("conflicting gateway stream plans")
+		}
+		listeners, err := renderListeners(plan)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(listeners)
+		return b.Bytes(), nil
+	}
+	// Compatibility with older, TCP-only installers.
 	if plan := get("JUMPWAF_TCP_STREAMS"); plan != "" {
 		var streams []struct {
 			Name          string   `json:"name"`
@@ -382,7 +392,7 @@ func initializeWithCheck(path string, apply bool, validate func([]byte) error) e
 		if toml.Unmarshal(old, &active) != nil {
 			return errors.New("invalid existing gateway.toml; repair the configuration before migration")
 		}
-		if len(active.Streams) != 0 {
+		if len(active.Streams) != 0 && !(os.Getenv("JUMPWAF_STREAMS") != "" && bytes.Contains(prev, []byte(streamMarker))) {
 			return errors.New("existing stream listeners require a manual TCP port handover before migration")
 		}
 	}
@@ -393,6 +403,9 @@ func initializeWithCheck(path string, apply bool, validate func([]byte) error) e
 		replaceActive = true
 	case bytes.Equal(old, b) || consoleSuffix(old, b) != nil: // Repair an interrupted or initial defaults write.
 	case sErr == nil && bytes.Equal(b, prev):
+		if err := checkManagedListeners(old, b); err != nil {
+			return err
+		}
 		if validate != nil {
 			return validate(old)
 		}

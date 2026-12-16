@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# This is an additional EE image. web:<version>-ee remains the tested rollback target.
+# EE ships only this gateway. The Web stage supplies the static portals.
 ARG VERSION=dev
 ARG JUMPWAF_IMAGE=jumpwaf:local
 FROM jumpserver/web:${VERSION}-ee AS portals
@@ -15,7 +15,7 @@ RUN go test -mod=readonly ./... && \
 
 FROM ${JUMPWAF_IMAGE}
 ARG VERSION
-LABEL org.jumpserver.gateway="jumpwaf" org.jumpserver.gateway.version="${VERSION}-ee"
+LABEL org.jumpserver.gateway="jumpwaf" org.jumpserver.gateway.streams="1" org.jumpserver.gateway.version="${VERSION}-ee"
 USER root
 ENV JUMPWAF_STATIC_ROOTS="/opt/lina:/opt/luna:/opt/player:/opt/download:/opt/jumpserver/data/static:/opt/jumpserver/data/.well-known:/opt/jumpserver/data/WW_verify_*.txt" \
     JUMPWAF_COMPAT_PORTS=1 JUMPWAF_COMPONENT_LAYOUT=consolidated
