@@ -1,6 +1,6 @@
 # Enterprise Web integration
 
-The enterprise build uses `Dockerfile-jumpwaf`. The existing CE and EE Web Dockerfiles remain independent. BuildKit receives two named image contexts from CI, a gateway with its matching console and the same release of `jumpserver/web:<version>-ee`. The output is `jumpwaf:<version>-ee`. The build carries the gateway Git revision in the `org.jumpserver.gateway.revision` image label. Keep both EE images in the offline package.
+The enterprise build uses `Dockerfile-jumpwaf`. BuildKit receives the pinned gateway and console plus the matching `web-ee` build stage. The installer ships only `jumpwaf:<version>-ee`. The image records the gateway Git revision in `org.jumpserver.gateway.revision`. CE and older releases continue to build their own Web images. Recover a failed upgrade with the previous release and its matching data and configuration.
 
 ## Request path
 

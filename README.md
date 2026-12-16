@@ -15,7 +15,7 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 
 ### Which gateway serves the enterprise portal?
 
-Community packages keep the Nginx image. An enterprise package can also build [the JumpWAF image](./Dockerfile-jumpwaf) from the same release of `web` and an approved gateway build. It copies the frontend assets from `web` and serves them directly. Only one image runs as `jms_web`. Keep the original Web image for rollback. See [the integration notes](./jumpwaf/README.md).
+Community packages use Nginx. Current enterprise packages run [JumpWAF](./Dockerfile-jumpwaf) as `jms_web`. BuildKit uses `web-ee` to assemble static files. Only the gateway image ships in the enterprise package. Keep the previous release and its backups for recovery. See [the integration notes](./jumpwaf/README.md).
 
 ### What can users access, including in offline deployments?
 
