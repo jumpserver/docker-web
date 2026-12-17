@@ -1,0 +1,25 @@
+name: Core proxy routing
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - nginx.conf
+      - default.conf
+      - https_server.conf
+      - init.sh
+      - 'includes/**'
+      - tests/test_core_dns.sh
+      - .github/workflows/core-routing.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recreate-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/test_core_dns.sh

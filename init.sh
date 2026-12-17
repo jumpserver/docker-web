@@ -122,11 +122,26 @@ function safe_move() {
 
 # config components
 function config_components() {
+  local upstream_file=/etc/nginx/conf.d/core-upstream.conf
   if [ "${CORE_ENABLED}" == "0" ]; then
     safe_move /etc/nginx/includes/core.conf /etc/nginx/includes/core.conf.disabled
+    rm -f "${upstream_file}"
+  else
+    local resolve=""
+    # The all-in-one image uses the system resolver for its /etc/hosts mapping.
+    if grep -Eq '^[[:space:]]*nameserver[[:space:]]+127\.0\.0\.11([[:space:]]|$)' /etc/resolv.conf &&
+       ! getent -s files hosts core >/dev/null; then
+      resolve=" resolve"
+    fi
+    cat > "${upstream_file}" <<EOF
+upstream core_backend {
+    zone core_backend 64k;
+    server core:8080${resolve};
+}
+EOF
   fi
 
-  if [ "${KAEL_ENABLED}" == "0" ]; then
+  if [[ "${KOKO_ENABLED}" == "0" || "${KAEL_ENABLED}" == "0" || "${KAEL_ENABLED}" == "false" ]]; then
     safe_move /etc/nginx/includes/kael.conf /etc/nginx/includes/kael.conf.disabled
   else
     safe_move /etc/nginx/includes/kael.conf.disabled /etc/nginx/includes/kael.conf
@@ -134,10 +149,6 @@ function config_components() {
 
   if [ "${KOKO_ENABLED}" == "0" ]; then
     safe_move /etc/nginx/includes/koko.conf /etc/nginx/includes/koko.conf.disabled
-  fi
-
-  if [ "${CHEN_ENABLED}" == "0" ]; then
-    safe_move /etc/nginx/includes/chen.conf /etc/nginx/includes/chen.conf.disabled
   fi
 
   if [ "${USE_XPACK}" == "1" ]; then

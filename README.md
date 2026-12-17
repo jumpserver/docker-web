@@ -1,51 +1,92 @@
 # JumpServer Web
 
-JumpServer 的 LB Nginx Build 项目，其中包含 Lina, Luna 和一些静态安装包文件
+**English** | [中文](./README_ZH.md)
 
-桌面客户端和 WebLite 由 Luna 独立发布，不包含在 `web-static` 和 CE 镜像中。
-`Dockerfile-ee` 构建时通过 `client.sh` 下载客户端到 `/opt/download/public/`，并将
-WebLite MSI 下载到 `/opt/download/applets/`。
-现有 `/download/public/Client_<version>_...` 下载地址保持不变；CE 镜像中本地文件不存在时，
-Nginx 会回源到公共静态文件服务。
+JumpServer Web gives administrators and users one address for the JumpServer management console, web terminal, and client downloads. The `jumpserver/web` image bundles the Lina and Luna frontends and uses Nginx to serve them and route API and session traffic to the JumpServer services. Deploy it alongside those services to give users a single HTTP or HTTPS entry point. [JumpServer](https://github.com/jumpserver/jumpserver)
 
-`client-version.txt` 分别用 `CLIENT_VERSION`、`WEBLITE_VERSION` 固定两个产品的版本，
-下载时分别使用 `client-v<version>`、`weblite-v<version>` Release tag，安装包文件名保持不变。
-可分别使用 `CLIENT_RELEASE_URL`、`WEBLITE_RELEASE_URL` 覆盖下载源。
+## FAQ
 
-Luna 将正式发布的文件同步到 OSS 后，分别发送 `client-released`、`weblite-released` 通知。
-版本检查每次分页查询最近最多 1,000 个 Release，分别选择两个产品的完整正式版本，
-避免迟到通知降级版本或覆盖另一产品的更新；没有候选版本时保留原固定值。
-定时检查使用同一规则，候选 Release 必须包含所需安装包且文件非空。
-更新该文件不会触发 `web-static` 重建；Web / Core 镜像仍按服务端版本发布。
+### Which image should I choose?
 
-WebLite 清单同步只读取 `WEBLITE_VERSION`，自动向 Core 的 `dev` 创建或更新 PR，
-同步 `manifest.yml`、`setup.yml`、`uninstall.yml`。Client 更新不会推进 WebLite 清单。
-合并后需配套发布 Web / Core 镜像，确保离线环境的清单版本与内置 MSI 一致。
+| If you need… | Choose |
+| --- | --- |
+| The management console, web terminal, and Linux PAM Agent downloads | **CE**, built from [`Dockerfile`](./Dockerfile) |
+| The same features plus locally hosted session playback, desktop client installers, WebLite, and applet dependencies | **EE**, built from [`Dockerfile-ee`](./Dockerfile-ee) |
 
-## Docker 构建
+### What can users access, including in offline deployments?
+
+| Path | What users get |
+| --- | --- |
+| `/` or `/ui/` | The Lina management console |
+| `/luna/` | The Luna web terminal and connection workspace |
+| `/download/pam/` | PAM Agent binaries for Linux `amd64` and `arm64`, plus `SHA256SUMS`, in both editions |
+| `/download/public/` | JumpServer Desktop Client installers for Windows x64 and macOS Apple silicon in EE |
+| `/download/applets/` | The WebLite x64 MSI and offline applet packages such as Tinker and DBX in EE |
+| `/player/` | The session recording player in EE |
+
+Both editions serve bundled downloads from the Web container. For any file missing under `/download/`, the bundled Nginx configuration redirects the browser to the same path on `static.jumpserver.org`. In an offline deployment, verify that the image contains each file your users need. See [`includes/common.conf`](./includes/common.conf).
+
+### What should I check after deployment?
+
+Replace the example address with your deployed Web URL, including its scheme and port.
+
+```bash
+JMS_URL=https://jumpserver.example.com
+curl -fsS "$JMS_URL/web/health/"
+# Expected response: {"status": "ok"}
+```
+
+The health endpoint checks that the Web container can respond. To verify the full path, sign in at `/ui/` and open a web terminal from `/luna/`. If either action fails, check that the enabled backend services are running and their upstream names resolve from the Web container. Koko serves the Chen database workbench at `/koko/chen/` and Kael at `/kael/`. See [`includes/`](./includes/).
+
+### How do I configure HTTPS, a reverse proxy, or backend routes?
+
+These settings apply when the container starts with the bundled Nginx templates. See [`init.sh`](./init.sh).
+
+| I want to… | Set |
+| --- | --- |
+| Serve HTTPS for my domain | Set `SERVER_NAME` and mount your certificate and key under `/etc/nginx/cert/`. The default filenames are `server.crt` and `server.key`. Set `SSL_CERTIFICATE` and `SSL_CERTIFICATE_KEY` for custom filenames. Map the host port to container port `443`. |
+| Redirect HTTP to HTTPS | Set `HTTPS_PORT` to the externally published HTTPS port, such as `443` or `8443`. The container listens on `80` and `443`. |
+| Forward the client address through a trusted upstream proxy | Set `USE_LB=0` when the upstream proxy manages `X-Forwarded-For`. The default `USE_LB=1` sets the forwarded address to the direct peer address. |
+| Enable IPv6, adjust the request body limit, or disable compression | Use `USE_IPV6=1`, `CLIENT_MAX_BODY_SIZE`, or `GZIP=off`. |
+| Disable a backend route or enable enterprise routes | Set `CORE_ENABLED=0` to disable Core routes. `KOKO_ENABLED=0` disables Koko and Kael routes. `KAEL_ENABLED=0` disables only Kael. `USE_XPACK=1` enables JDMC and also enables Razor unless `RAZOR_ENABLED=0`. |
+
+When Helm mounts `/etc/nginx/sites-enabled/jms.conf`, the startup script uses that file as the site configuration. Manage TLS and component routes through the chart's configuration.
+
+### How do I build an image from this checkout?
+
+Run Docker Buildx Bake from the repository root. It builds Lina and Luna as dependencies and loads the selected Web image into Docker by default. The EE target also builds CE and pulls the `jumpserver/web-static` image pinned in `Dockerfile-ee`. See [`docker-bake.hcl`](./docker-bake.hcl).
+
+```bash
+VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
+VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
+```
+
+Set `LINA_BRANCH` and `LUNA_BRANCH` to select frontend branches, `PAM_AGENT_VERSION` to override the pinned PAM Agent release, or `PUSH_ENABLED=true` to push the selected Web image to the registry.
+
+If your builder can already resolve `jumpserver/lina:${VERSION}` and `jumpserver/luna:${VERSION}`, you can build CE directly.
 
 ```bash
 VERSION=dev
-docker buildx build --build-arg VERSION=${VERSION} -t jumpserver/web:${VERSION} . --load
+docker buildx build --build-arg VERSION="${VERSION}" \
+  -t "jumpserver/web:${VERSION}-ce" --load .
 ```
 
-## PAM Agent 安装包
+### Which image do I rebuild to update an installer or the session player?
 
-SDK / Agent 在 `jumpserver/pam-clients` 仓库独立发布。tag CI 编译 Linux amd64 / arm64
-Agent，上传二进制、SDK 源码压缩包和 `SHA256SUMS` 到草稿 Release，审核后发布。
+| Asset | Version file and downloader | Rebuild |
+| --- | --- | --- |
+| PAM Agent | [`pam-agent-version.txt`](./pam-agent-version.txt) · [`pam-agent.sh`](./pam-agent.sh). The build downloads both Linux binaries and verifies them against `SHA256SUMS`. | CE, then EE if you ship it |
+| Desktop Client or WebLite | [`client-version.txt`](./client-version.txt) · [`client.sh`](./client.sh). `CLIENT_VERSION` and `WEBLITE_VERSION` pin separate Luna releases. The Desktop Client keeps the `Client_<ver>_*` compatibility symlinks. | EE only |
+| Session player, Tinker, DBX, OpenSSH, or `mongosh` | [`versions.txt`](./versions.txt) · [`static.sh`](./static.sh). Update the corresponding JumpServer references listed in `versions.txt` when changing versions. | `web-static`, then EE with the new base image tag |
 
-Web 通过 `pam-agent.sh` 从该仓库下载并校验 Agent，CE / EE 均包含。
-`pam-agent-version.txt` 固定独立客户端版本，也可使用构建参数 `PAM_AGENT_VERSION` 覆盖。
-它与 Web / JumpServer 的 `VERSION` 无关，开发镜像也使用固定版本。
+Build a local copy of the offline asset image with `Dockerfile-static`.
 
-当前固定为 `1.0.1`，对应 pam-clients 的 `v1.0.1` Release。
-后续 Web 构建复用已发布版本，无需等待 JumpServer Release。
-文件缺失或校验失败会使构建失败。
+```bash
+docker buildx build -f Dockerfile-static -t jumpserver/web-static:dev --load .
+```
 
-用户下载地址：
+## License
 
-- `/download/pam/jms-pam-agent-linux-amd64`
-- `/download/pam/jms-pam-agent-linux-arm64`
-- `/download/pam/SHA256SUMS`
+Copyright (c) 2014-2026 FIT2CLOUD, All rights reserved.
 
-用户文档直接链接当前 JumpServer 的上述地址，无需获取源码或编译。
+Licensed under the GNU General Public License version 3 (GPLv3), consistent with the [JumpServer main repository](https://github.com/jumpserver/jumpserver). See [LICENSE](LICENSE) for the full license text.
