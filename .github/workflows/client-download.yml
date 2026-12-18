@@ -1,0 +1,28 @@
+name: Client download
+
+on:
+  pull_request:
+    paths:
+      - client.sh
+      - client-version.txt
+      - tests/test_client_download.py
+      - .github/workflows/client-download.yml
+  push:
+    branches: [dev]
+    paths:
+      - client.sh
+      - client-version.txt
+      - tests/test_client_download.py
+      - .github/workflows/client-download.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client-download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest tests.test_client_download -v
