@@ -13,6 +13,10 @@
 | 使用管理后台、Web 终端，并提供 Linux PAM Agent 下载 | **CE**，由 [`Dockerfile`](./Dockerfile) 构建 |
 | 在上述功能之外，本地提供录像回放、桌面客户端、WebLite 和应用发布依赖 | **EE**，由 [`Dockerfile-ee`](./Dockerfile-ee) 构建 |
 
+### 企业版由哪个网关提供 Web 服务？
+
+社区版继续使用 Nginx。企业版可以用同版本的 `web` 镜像和指定的网关版本构建 [JumpGate 镜像](./Dockerfile-jumpgate)。JumpGate 直接提供从 `web` 镜像复制的前端资源。运行时只有一个 `jms_web` 容器，原版 Web 镜像保留用于回退。详见[集成说明](./jumpgate/README.md)。
+
 ### 用户能访问什么？离线时还能下载哪些文件？
 
 | 路径 | 可访问的内容 |

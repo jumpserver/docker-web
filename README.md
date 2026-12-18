@@ -13,6 +13,10 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 | The management console, web terminal, and Linux PAM Agent downloads | **CE**, built from [`Dockerfile`](./Dockerfile) |
 | The same features plus locally hosted session playback, desktop client installers, WebLite, and applet dependencies | **EE**, built from [`Dockerfile-ee`](./Dockerfile-ee) |
 
+### Which gateway serves the enterprise portal?
+
+Community packages use Nginx. Current enterprise packages run [JumpGate](./Dockerfile-jumpgate) as `jms_web`. BuildKit uses `web-ee` to assemble static files. Only the gateway image ships in the enterprise package. Keep the previous release and its backups for recovery. See [the integration notes](./jumpgate/README.md).
+
 ### What can users access, including in offline deployments?
 
 | Path | What users get |
