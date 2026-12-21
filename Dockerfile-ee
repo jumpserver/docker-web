@@ -1,4 +1,17 @@
+# syntax=docker/dockerfile:1
 ARG VERSION=dev
+ARG JUMPGATE_IMAGE=jumpgate:local
+FROM ${JUMPGATE_IMAGE} AS gate
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS adapter
+ARG TARGETOS TARGETARCH
+ARG GOPROXY=https://proxy.golang.org
+WORKDIR /src
+COPY jumpgate/go.mod jumpgate/go.sum ./
+RUN go mod download
+COPY jumpgate/*.go ./
+RUN go test -mod=readonly ./... && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags='-s -w' -o /jumpgate-jms .
+
 FROM jumpserver/web-static:20261207_090116 AS static
 FROM jumpserver/web:${VERSION}-ce
 
@@ -8,3 +21,32 @@ COPY client.sh client-version.txt /tmp/
 RUN set -ex \
     && /tmp/client.sh \
     && rm -f /tmp/client.sh /tmp/client-version.txt
+
+# One versioned Web image. Keep the CE nginx layers and the EE assets in
+# place, and take only the executable, console and license from JumpGate.
+ARG VERSION
+LABEL org.jumpserver.web.engines="nginx,jumpgate" org.jumpserver.gateway="jumpgate" org.jumpserver.gateway.streams="1" org.jumpserver.gateway.version="${VERSION}-ee"
+USER root
+ENV JUMPGATE_STATIC_ROOTS="/opt/lina:/opt/luna:/opt/player:/opt/download:/opt/jumpserver/data/static:/opt/jumpserver/data/.well-known:/opt/jumpserver/data/WW_verify_*.txt" \
+    JUMPGATE_COMPAT_PORTS=1 JUMPGATE_COMPONENT_LAYOUT=consolidated
+COPY --from=gate /usr/local/bin/jumpgate /usr/local/bin/jumpgate
+COPY --from=gate /usr/share/jumpgate /usr/share/jumpgate
+COPY --from=gate /usr/share/doc/jumpgate /usr/share/doc/jumpgate
+COPY --from=adapter /jumpgate-jms /usr/local/bin/jumpgate-jms
+COPY --chmod=755 web-entrypoint.sh /usr/local/bin/jms-web
+RUN set -eu; command -v setpriv; test -x /usr/sbin/nginx; \
+    test "$(id -g nginx)" = 101; \
+    install -d -m 700 /run/jumpgate-bootstrap; \
+    ldd /usr/local/bin/jumpgate | grep -F "libssl.so.3 => /"; \
+    install -d -o 65534 -g 65534 -m 700 /run/jumpgate /var/lib/jumpgate /etc/jumpgate/config /var/log/jumpgate /run/jumpwaf-sso; \
+    for dir in /usr/local/bin /etc /run /var/lib /var/log /usr/share; do ln -s jumpgate "$dir/jumpwaf"; done; \
+    ln -s jms-web /usr/local/bin/nginx; ln -s jumpgate-jms /usr/local/bin/jumpwaf-jms; \
+    ln -s jumpgate-bootstrap /run/jumpwaf-bootstrap; \
+    test -f /opt/lina/index.html && test -f /opt/luna/index.html; \
+    mkdir -p /opt/player; \
+    jumpgate-jms precompress /opt/lina /opt/luna /opt/player; \
+    jumpgate-jms stage-console /usr/share/jumpgate/web/index.html
+EXPOSE 80 443
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/jms-web"]
+CMD ["jumpgate"]
