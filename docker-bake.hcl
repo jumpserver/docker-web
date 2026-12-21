@@ -1,3 +1,7 @@
+variable "JUMPGATE_IMAGE" {
+    default = "jumpgate:local"
+}
+
 variable "PAM_AGENT_VERSION" {
     default = ""
 }
@@ -72,6 +76,7 @@ target "ee" {
     output = PUSH_ENABLED ? ["type=registry"] : ["type=docker"]
     args = {
         VERSION = "${VERSION}"
+        JUMPGATE_IMAGE = "${JUMPGATE_IMAGE}"
     }
     contexts = {
         "jumpserver/web:${VERSION}-ce" = "target:ce"

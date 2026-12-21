@@ -2,7 +2,7 @@
 
 [English](./README.md) | **中文**
 
-管理员和用户通过同一个地址就可以打开 JumpServer 管理后台、使用 Web 终端和下载客户端。`jumpserver/web` 镜像内置 Lina 和 Luna，使用 Nginx 提供页面，并把 API 和会话流量转发给 JumpServer 后端。与后端服务一起部署，即可提供统一的 HTTP/HTTPS 入口。[JumpServer](https://github.com/jumpserver/jumpserver)
+管理员和用户通过同一个地址就可以打开 JumpServer 管理后台、使用 Web 终端和下载客户端。`jumpserver/web` 镜像内置 Lina 和 Luna，并把 API 和会话流量转发给 JumpServer 后端。与后端服务一起部署，即可提供统一的 HTTP/HTTPS 入口。[JumpServer](https://github.com/jumpserver/jumpserver)
 
 ## 常见问题
 
@@ -15,7 +15,9 @@
 
 ### 企业版由哪个网关提供 Web 服务？
 
-社区版继续使用 Nginx。企业版可以用同版本的 `web` 镜像和指定的网关版本构建 [JumpGate 镜像](./Dockerfile-jumpgate)。JumpGate 直接提供从 `web` 镜像复制的前端资源。运行时只有一个 `jms_web` 容器，原版 Web 镜像保留用于回退。详见[集成说明](./jumpgate/README.md)。
+社区版使用原生 NGINX。[Dockerfile-ee](./Dockerfile-ee) 基于同版本社区版，增加企业版资源、JumpGate、控制台和 JumpServer 适配器。企业版只交付一个 `web:<版本>-ee` 镜像。默认启动命令 `jumpgate`，改用 `nginx` 时执行社区版初始化脚本并启动原生 NGINX。两个引擎不会同时运行。
+
+在企业版 `config.txt` 里设置 `WEB_GATEWAY=nginx` 或 `WEB_GATEWAY=jumpgate`，执行 `./jmsctl.sh gateway apply` 生效。切换会重建 Web 并断开已有连接。NGINX 不执行 JumpGate 防护策略。详见[集成说明](./jumpgate/README.md)。
 
 ### 用户能访问什么？离线时还能下载哪些文件？
 

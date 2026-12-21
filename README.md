@@ -2,7 +2,7 @@
 
 **English** | [中文](./README_ZH.md)
 
-JumpServer Web gives administrators and users one address for the JumpServer management console, web terminal, and client downloads. The `jumpserver/web` image bundles the Lina and Luna frontends and uses Nginx to serve them and route API and session traffic to the JumpServer services. Deploy it alongside those services to give users a single HTTP or HTTPS entry point. [JumpServer](https://github.com/jumpserver/jumpserver)
+JumpServer Web gives administrators and users one address for the JumpServer management console, web terminal, and client downloads. The `jumpserver/web` image bundles the Lina and Luna frontends and routes API and session traffic to JumpServer. Deploy it alongside those services to give users a single HTTP or HTTPS entry point. [JumpServer](https://github.com/jumpserver/jumpserver)
 
 ## FAQ
 
@@ -15,7 +15,9 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 
 ### Which gateway serves the enterprise portal?
 
-Community packages use Nginx. Current enterprise packages run [JumpGate](./Dockerfile-jumpgate) as `jms_web`. BuildKit uses `web-ee` to assemble static files. Only the gateway image ships in the enterprise package. Keep the previous release and its backups for recovery. See [the integration notes](./jumpgate/README.md).
+CE uses native NGINX. [Dockerfile-ee](./Dockerfile-ee) extends the matching CE image with the enterprise assets, JumpGate, its console and the JumpServer adapter. The single `web:<version>-ee` image runs one engine at a time. The default command is `jumpgate`. The `nginx` command invokes the CE entrypoint and native NGINX.
+
+In the EE installer, set `WEB_GATEWAY=nginx` or `WEB_GATEWAY=jumpgate` in `config.txt`, then run `./jmsctl.sh gateway apply`. Switching recreates Web and interrupts existing connections. NGINX does not enforce JumpGate policies. See [the integration notes](./jumpgate/README.md).
 
 ### What can users access, including in offline deployments?
 

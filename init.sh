@@ -58,6 +58,13 @@ function config_certificate() {
   cert_file=${cert_dir}/${cert_name}
   key_file=${cert_dir}/${key_name}
 
+  if [[ ${JMS_WEB_ENGINE:-} == nginx ]]; then
+    # The EE installer validates the pair and mounts the original JDMC
+    # certificate directory read-only. Never fall back to the public example.
+    [[ -s "$cert_file" && -s "$key_file" ]] || { echo "Missing site certificate or key" >&2; exit 1; }
+    return
+  fi
+
   mkdir -p "${cert_dir}"
 
   if [[ ! -f "${cert_file}" || ! -f "${key_file}" ]]; then
@@ -90,7 +97,12 @@ function config_https() {
   fi
   cp -f /etc/nginx/sites-enabled/https_server.conf "${config_file}"
 
-  config_certificate
+  if [[ ${JMS_WEB_ENGINE:-} == nginx && ${HTTPS_PORT:-0} == 0 ]]; then
+    # The second server in the CE template is the TLS-only server.
+    sed -i '/^# TLS server$/,$d' "$config_file"
+  else
+    config_certificate
+  fi
   config_nginx "${config_file}"
 
   sed -i "s@server web:.*;@server localhost:51980;@g" "${config_file}"
@@ -190,7 +202,8 @@ function main() {
     /etc/init.d/cron start
   fi
 
-  copy_versions_to_core
+  # The EE installer publishes the version file outside this read-only mount.
+  if [[ ${JMS_WEB_ENGINE:-} != nginx ]]; then copy_versions_to_core; fi
   config_gzip
 }
 

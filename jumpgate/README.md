@@ -1,13 +1,15 @@
 # Enterprise Web integration
 
-The enterprise build uses `Dockerfile-jumpgate`. BuildKit receives the pinned gateway and console plus the matching `web-ee` build stage. The installer ships only `jumpgate:<version>-ee`. The image records the gateway Git revision in `org.jumpserver.gateway.revision`. CE and older releases continue to build their own Web images. Recover a failed upgrade with the previous release and its matching data and configuration.
+Build `Dockerfile-ee` with the matching `jumpserver/web:<version>-ce` parent and the pinned `JUMPGATE_IMAGE` build context. CI records its Git revision in `org.jumpserver.gateway.revision`. The EE package ships only `web:<version>-ee`. The asset layers, native NGINX and CE initialization are inherited. The private build contributes its daemon, console and license. The adapter runs only in JumpGate mode.
+
+The installer selects the command and the matching health check, mounts and port plan from `WEB_GATEWAY` in `config.txt`. Use `nginx` or `jumpgate` and run `./jmsctl.sh gateway apply`. Both share the external TCP and UDP mappings. Drain sessions before changing engines. Switching to NGINX disables JumpGate policies and console sign-in. A failed JumpGate start never triggers an automatic downgrade. Recover a failed release upgrade with the previous release and its matching data and configuration.
 
 ## Request path
 
 - JumpGate listens on ports 80 and 443 inside the Web container, serves frontend files and proxies API and WebSocket traffic. The installer retains the published addresses. Public SSH/SFTP, browser proxy, RDP, database gateway and VNC connections enter through Web. Internal services and local database mappings keep their original paths.
 - The Go entrypoint prepares the installer template, then starts the daemon and a loopback-only adapter. The adapter handles Core-authorized private downloads and the JDMC HTTPS upstream. Core decides whether to issue an internal file redirect. An external request for `/private-media/` gets a 404.
 - The consolidated layout targets Kael at `koko:8083`. The standalone Chen and Kael containers are not required. The management service uses its own callback certificate, independent of website certificate changes.
-- The `nginx` command in this image accepts the JDMC certificate check and reload operations. It does not start Nginx or parse user Nginx directives.
+- JDMC invokes `nginx -t` and `nginx -s reload`. In JumpGate mode the adapter handles these operations. In NGINX mode they reach `/usr/sbin/nginx`.
 - An explicit `JUMPGATE_SSO_ORIGIN` enables the console under `/jumpgate/`. Its ticket issuer socket is shared with enterprise Core. Core never mounts the daemon control socket. The console has no published management port. Launch the separate password console via the installer on loopback.
 
 ## Enterprise console access
@@ -27,6 +29,8 @@ The consolidated KoKo and Razor receivers trust a dedicated sender address for P
 The installer invokes `check-migration` against an isolated copy before switching. The active `gateway.toml` and the generated `.installer-defaults` baseline are distinct. If only the installer template changed, regenerate it and preserve the local console settings. If an operator edited the active policy and the template also changed, stop and review the generated candidate. Restore a missing active policy from backup. Conflicting edits to managed sockets or pre-existing pilot listeners require review before handover.
 
 ## Checks
+
+After building a platform image, run `bash tests/test_dual_engines.sh jumpserver/web:<version>-ee` from the repository root. It starts both commands in isolated containers and tests NGINX with both JumpGate executables unavailable.
 
 Run these commands in this directory with Go 1.24 or later. Set `JUMPGATE_TEST_BINARY` to the absolute path of the matching gateway binary to exercise the console handoff and daemon integration as well.
 
