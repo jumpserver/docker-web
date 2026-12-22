@@ -255,6 +255,11 @@ func render(get func(string) string) ([]byte, error) {
 		}
 		pool(c.name, "http://"+host+":"+c.port, true)
 		proxy(c.name, "/"+c.name, c.name)
+		if c.name == "razor" {
+			// NEC runs in the Razor container in every layout.
+			pool("nec", "http://"+host+":8085", true)
+			proxy("nec", "/nec", "nec")
+		}
 	}
 	if get("USE_XPACK") == "1" {
 		proxy("jdmc", "/jdmc", "jms-adapter")

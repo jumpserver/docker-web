@@ -71,7 +71,7 @@ func TestPrivateAdapter(t *testing.T) {
 	}
 }
 func TestInstallerDefaults(t *testing.T) {
-	values := map[string]string{"USE_XPACK": "1", "HTTPS_PORT": "9443", "CORE_ENABLED": "1", "KAEL_ENABLED": "0", "CLIENT_MAX_BODY_SIZE": "4g", "USE_LB": "0", "JUMPGATE_TRUSTED_PROXIES": "10.0.1.0/24"}
+	values := map[string]string{"USE_XPACK": "1", "HTTPS_PORT": "9443", "CORE_ENABLED": "1", "KAEL_ENABLED": "0", "RAZOR_ENABLED": "0", "CLIENT_MAX_BODY_SIZE": "4g", "USE_LB": "0", "JUMPGATE_TRUSTED_PROXIES": "10.0.1.0/24"}
 	cfg, err := render(func(k string) string { return values[k] })
 	if err != nil {
 		t.Fatal(err)
@@ -81,8 +81,10 @@ func TestInstallerDefaults(t *testing.T) {
 			t.Error(want)
 		}
 	}
-	if strings.Contains(string(cfg), `path_prefix = "/kael"`) {
-		t.Error("disabled component rendered")
+	for _, name := range []string{"kael", "razor", "nec"} {
+		if strings.Contains(string(cfg), `path_prefix = "/`+name+`"`) || strings.Contains(string(cfg), "[upstreams."+name+"]") {
+			t.Errorf("disabled component %s rendered", name)
+		}
 	}
 }
 
@@ -104,6 +106,8 @@ func TestConsolidatedPortalRouting(t *testing.T) {
 		got := string(cfg)
 		if strings.Contains(got, "[upstreams.kael]") != (tc.kaelHost != "") ||
 			(tc.kaelHost != "" && !strings.Contains(got, "http://"+tc.kaelHost)) ||
+			!strings.Contains(got, "[upstreams.nec]\nendpoints = [\"http://razor:8085\"]\nrefresh_dns = true") ||
+			!strings.Contains(got, "path_prefix = \"/nec\"\nupstream = \"nec\"") ||
 			strings.Contains(got, "http://chen:8082") != tc.chen ||
 			strings.Contains(got, "path_prefix = \"/.well-known/oauth-authorization-server\"\nexact_path = true\nupstream = \"core\"") != tc.oauthDiscovery {
 			t.Errorf("unexpected portal routing for layout %q, KoKo %s", tc.layout, tc.koko)
