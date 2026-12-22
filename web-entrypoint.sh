@@ -27,10 +27,12 @@ prepare_nginx() {
 upstream jms_koko  { zone jms_koko 64k;  server koko:5000 resolve; }
 upstream jms_kael  { zone jms_kael 64k;  server koko:8083 resolve; }
 upstream jms_razor { zone jms_razor 64k; server razor:8084 resolve; }
+upstream jms_nec   { zone jms_nec 64k;   server razor:8085 resolve; }
 NGINX
     sed -i -e 's@proxy_pass http://koko:5000;@proxy_pass http://jms_koko;@' \
            -e 's@proxy_pass http://koko:8083;@proxy_pass http://jms_kael;@' \
            -e 's@proxy_pass http://razor:8084;@proxy_pass http://jms_razor;@' \
+           -e 's@proxy_pass http://razor:8085;@proxy_pass http://jms_nec;@' \
            /etc/nginx/includes/{koko,kael,razor}.conf*
     cat >/etc/nginx/includes/00-gateway.conf <<'NGINX'
 location ~ ^/(jumpgate|jumpwaf)(/|$) { return 404; }
