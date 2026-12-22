@@ -53,21 +53,29 @@ func ctl(input []byte, args ...string) ([]byte, error) {
 }
 
 func siteFile(root *os.Root, name string) ([]byte, error) {
-	if filepath.Base(name) != name || name == "." || name == ".." || strings.ContainsAny(name, "\x00\r\n") {
+	if !filepath.IsLocal(name) || filepath.Clean(name) != name || name == "." || strings.ContainsAny(name, "\x00\r\n") {
 		return nil, errors.New("invalid configured JDMC site certificate filename")
 	}
-	info, err := root.Lstat(name)
+	// ACME can replace the target of a relative link on each renewal.
+	// Open inside the mounted root and check the very descriptor we read.
+	// O_NONBLOCK prevents a FIFO from hanging a JDMC reload.
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if info, statErr := root.Lstat(name); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return nil, errors.New("broken JDMC site certificate link")
+			}
+		}
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("expected a regular site certificate file")
 	}
-	file, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
 	const limit = 256 * 1024
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if len(data) > limit {

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -62,5 +64,80 @@ func TestPackagedListenersAndAccessLog(t *testing.T) {
 	cfg, err = render(func(string) string { return "" })
 	if err != nil || !bytes.Contains(cfg, []byte(`output = "stderr"`)) || bytes.Contains(cfg, []byte("/var/log/jumpgate")) {
 		t.Fatal("standalone image must use its own log sink")
+	}
+}
+
+func TestSiteFileACMERenewal(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "acme")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	certs := filepath.Join(base, "cert")
+	if err := os.Symlink(target, certs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("fullchain.cer", filepath.Join(target, "server.crt")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(certs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for _, want := range []string{"old", "renewed"} {
+		tmp := filepath.Join(target, "new.cer")
+		if err := os.WriteFile(tmp, []byte(want), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, filepath.Join(target, "fullchain.cer")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := siteFile(root, "server.crt")
+		if err != nil || string(got) != want {
+			t.Fatalf("read after renewal = %q, %v", got, err)
+		}
+	}
+}
+
+func TestSiteFileRejectsUnsafeLinks(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "cert")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "outside"), []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for name, target := range map[string]string{
+		"link": "../outside", "absolute": filepath.Join(base, "outside"),
+		"loop": "loop", "dangling": "missing", "folder": ".",
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := siteFile(root, name); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s must fail, not trigger fallback: %v", name, err)
+		}
+	}
+	if _, err := siteFile(root, "missing"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("absent site file: %v", err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := siteFile(root, "fifo"); err == nil {
+		t.Fatal("FIFO accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "large"), make([]byte, (256<<10)+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := siteFile(root, "large"); err == nil {
+		t.Fatal("oversized file accepted")
 	}
 }
