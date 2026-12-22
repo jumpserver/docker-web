@@ -58,12 +58,25 @@ These settings apply when the container starts with the bundled Nginx templates.
 
 When Helm mounts `/etc/nginx/sites-enabled/jms.conf`, the startup script uses that file as the site configuration. Manage TLS and component routes through the chart's configuration.
 
+### How do I enable TLCP in Enterprise Edition?
+
+Build the enterprise image with the pinned JumpGate `gateway-tlcp` stage.
+The standard Web target and NGINX continue to use their existing system libraries.
+The installer provisions the ordinary HTTPS identity first. JDMC can then upload
+the signing and encryption pairs together. Its existing `nginx -t` and
+`nginx -s reload` control commands validate the staged files as the gateway user
+and atomically publish a new identity. An incompatible candidate leaves the
+running identity unchanged. Run `docker exec jms_web jumpgate-jms tlcp-status`
+to distinguish a ready listener, a JDMC-managed identity and a gateway-managed
+identity. The command is unavailable when the active engine is NGINX.
+
 ### How do I build an image from this checkout?
 
 Run Docker Buildx Bake from the repository root. It builds Lina and Luna as dependencies and loads the selected Web image into Docker by default. The EE target also builds CE and pulls the `jumpserver/web-static` image pinned in `Dockerfile-ee`. See [`docker-bake.hcl`](./docker-bake.hcl).
 
 ```bash
 VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
+docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate
 VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
 ```
 

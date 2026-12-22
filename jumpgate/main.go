@@ -53,6 +53,8 @@ func run() error {
 	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "tlcp-status":
+			return tlcpStatus()
 		case "console":
 			if len(os.Args) == 3 && os.Args[2] == "--help" {
 				fmt.Println("console")

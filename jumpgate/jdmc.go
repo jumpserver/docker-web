@@ -53,21 +53,29 @@ func ctl(input []byte, args ...string) ([]byte, error) {
 }
 
 func siteFile(root *os.Root, name string) ([]byte, error) {
-	if filepath.Base(name) != name || name == "." || name == ".." || strings.ContainsAny(name, "\x00\r\n") {
+	if !filepath.IsLocal(name) || filepath.Clean(name) != name || name == "." || strings.ContainsAny(name, "\x00\r\n") {
 		return nil, errors.New("invalid configured JDMC site certificate filename")
 	}
-	info, err := root.Lstat(name)
+	// ACME can replace the target of a relative link on each renewal.
+	// Open inside the mounted root and check the very descriptor we read.
+	// O_NONBLOCK prevents a FIFO from hanging a JDMC reload.
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if info, statErr := root.Lstat(name); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return nil, errors.New("broken JDMC site certificate link")
+			}
+		}
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("expected a regular site certificate file")
 	}
-	file, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
 	const limit = 256 * 1024
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if len(data) > limit {
@@ -77,16 +85,6 @@ func siteFile(root *os.Root, name string) ([]byte, error) {
 }
 
 func sourcePair() (cert, key []byte, err error) {
-	gm, err := os.ReadDir("/run/jdmc-site/gm")
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, file := range gm {
-		switch file.Name() {
-		case "server.crt", "server.key", "server_enc.chain.crt", "server_enc.key":
-			return nil, nil, errors.New("JDMC GM/T dual-certificate TLS requires a compatible TLS engine; no gateway change was applied")
-		}
-	}
 	root, err := os.OpenRoot(siteCerts)
 	if err != nil {
 		return nil, nil, err
@@ -129,22 +127,34 @@ var validGeneration = regexp.MustCompile("^[0-9a-f]{64}$")
 
 // The generation format and "current" pointer are shared with jumpgate-prepare.py.
 func stagePair(dir string, cert, key []byte) (string, error) {
+	return stageFiles(dir, []string{"server.crt", "server.key"}, [][]byte{cert, key})
+}
+
+func stageFiles(dir string, names []string, data [][]byte) (string, error) {
+	if len(names) != len(data) || len(names) == 0 {
+		return "", errors.New("invalid certificate generation")
+	}
 	h := sha256.New()
-	h.Write(cert)
-	h.Write([]byte{0})
-	h.Write(key)
+	for i, part := range data {
+		if i > 0 {
+			h.Write([]byte{0})
+		}
+		h.Write(part)
+	}
 	id := fmt.Sprintf("%x", h.Sum(nil))
 	target := filepath.Join(dir, id)
 	if info, err := os.Lstat(target); err == nil {
 		if !info.IsDir() {
 			return "", errors.New("invalid certificate generation directory")
 		}
-		for _, f := range []struct {
-			name string
-			data []byte
-		}{{"server.crt", cert}, {"server.key", key}} {
-			stored, err := os.ReadFile(filepath.Join(target, f.name))
-			if err != nil || !bytes.Equal(stored, f.data) {
+		for i, name := range names {
+			path := filepath.Join(target, name)
+			st, err := os.Lstat(path)
+			if err != nil || !st.Mode().IsRegular() {
+				return "", errors.New("invalid staged certificate file")
+			}
+			stored, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(stored, data[i]) {
 				return "", errors.New("existing certificate generation differs from source")
 			}
 		}
@@ -160,16 +170,13 @@ func stagePair(dir string, cert, key []byte) (string, error) {
 	if err = os.Chmod(tmp, 0750); err != nil {
 		return "", err
 	}
-	for _, f := range []struct {
-		name string
-		data []byte
-	}{{"server.crt", cert}, {"server.key", key}} {
-		filename := filepath.Join(tmp, f.name)
+	for i, name := range names {
+		filename := filepath.Join(tmp, name)
 		file, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
 			return "", err
 		}
-		if _, err = file.Write(f.data); err == nil {
+		if _, err = file.Write(data[i]); err == nil {
 			err = file.Chmod(0640)
 		}
 		if err == nil {
@@ -189,7 +196,9 @@ func stagePair(dir string, cert, key []byte) (string, error) {
 	return id, nil
 }
 
-func switchPair(dir, id string) error {
+func switchPair(dir, id string) error { return switchGeneration(dir, "current", id) }
+
+func switchGeneration(dir, name, id string) error {
 	if !validGeneration.MatchString(id) {
 		return errors.New("unexpected certificate generation")
 	}
@@ -198,11 +207,11 @@ func switchPair(dir, id string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	link := filepath.Join(tmp, "current")
+	link := filepath.Join(tmp, name)
 	if err = os.Symlink(id, link); err != nil {
 		return err
 	}
-	return os.Rename(link, filepath.Join(dir, "current"))
+	return os.Rename(link, filepath.Join(dir, name))
 }
 
 var managedCertLine = regexp.MustCompile(`^\s*(tls_cert|tls_key)\s*=\s*("([^"]*)"|'([^']*)')\s*(#.*)?$`)
@@ -249,7 +258,7 @@ func legacyControl(args []string) error {
 	if !test && !reload {
 		return errors.New("JDMC gateway compatibility supports only nginx -t and nginx -s reload")
 	}
-	var old, next string
+	var old, next, oldGM, nextGM string
 	if os.Getenv("JUMPGATE_COMPAT_PORTS") == "1" {
 		if os.Geteuid() != 0 || os.Getegid() != serviceID {
 			return errors.New("JDMC access management requires the installer gateway execution identity")
@@ -260,6 +269,10 @@ func legacyControl(args []string) error {
 		}
 		defer lock.Close()
 		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+			return err
+		}
+		oldGM, nextGM, err = prepareTLCP()
+		if err != nil {
 			return err
 		}
 		cert, key, err := sourcePair()
@@ -303,15 +316,29 @@ func legacyControl(args []string) error {
 		return nil
 	}
 	changed := next != "" && next != old
+	gmChanged := nextGM != "" && nextGM != oldGM
 	if changed {
 		if err = switchPair(controlTLS, next); err != nil {
 			return err
 		}
 	}
+	if gmChanged {
+		if err = switchGeneration(controlTLS, "tlcp", nextGM); err != nil {
+			if changed {
+				return errors.Join(err, switchPair(controlTLS, old))
+			}
+			return err
+		}
+	}
 	if _, err = ctl(nil, "reload", "--if-revision", strconv.FormatUint(validation.Revision, 10)); err != nil {
 		if changed {
-			if rollback := switchPair(controlTLS, old); rollback != nil {
-				return errors.Join(err, rollback)
+			err = errors.Join(err, switchPair(controlTLS, old))
+		}
+		if gmChanged {
+			if oldGM == "" {
+				err = errors.Join(err, os.Remove(controlTLS+"/tlcp"))
+			} else {
+				err = errors.Join(err, switchGeneration(controlTLS, "tlcp", oldGM))
 			}
 		}
 		return fmt.Errorf("JumpGate reload failed: %w", err)

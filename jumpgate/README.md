@@ -12,6 +12,12 @@ The installer selects the command and the matching health check, mounts and port
 - JDMC invokes `nginx -t` and `nginx -s reload`. In JumpGate mode the adapter handles these operations. In NGINX mode they reach `/usr/sbin/nginx`.
 - An explicit `JUMPGATE_SSO_ORIGIN` enables the console under `/jumpgate/`. Its ticket issuer socket is shared with enterprise Core. Core never mounts the daemon control socket. The console has no published management port. Launch the separate password console via the installer on loopback.
 
+## Site certificate renewal
+
+The site mount can be a stable ACME directory. Both configured files may be relative symlinks within that mount. JumpGate opens the pair again on every JDMC validation and reload. Absolute targets, links that leave the mount, broken links and non-regular files are rejected. Each source file is limited to 256 KiB.
+
+Replace both files inside the mounted directory, then run `docker exec jms_web nginx -t && docker exec jms_web nginx -s reload`. The same hook works after switching engines. Changing the target of the directory mount itself requires recreating the container.
+
 ## Enterprise console access
 
 Deploy the gateway binary, the adapter and the enterprise Core plug-in together. The console uses the same HTTPS origin as the main application. Core checks `rbac.view_jdmc` when issuing a one-time ticket. This grants full gateway administration, including write access. Only assign this permission to trusted operators.
