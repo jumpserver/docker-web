@@ -64,8 +64,12 @@ Helm 挂载 `/etc/nginx/sites-enabled/jms.conf` 时，启动脚本会将该文�
 
 ```bash
 VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
-VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
+JUMPGATE_TOKEN="$(gh auth token)" VERSION=dev docker buildx bake ee
 ```
+
+构建 EE 时，使用对 JumpGate 私有仓库具有 Contents 只读权限的 GitHub 令牌，通过 BuildKit secret 传入。升级时只需在 `Dockerfile-ee` 中同步更新 Release 标签、完整提交号和 amd64、arm64 两个 TLCP 镜像压缩包的 SHA256。构建会验证压缩包、平台、版本、提交号和国密标记，只复制程序、控制台、国密库及许可证。下载或校验失败时终止构建。CE 不需要令牌。
+
+如需在本地从源码构建，先执行 `docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate`，再执行 `JUMPGATE_IMAGE=jumpgate:local docker buildx bake ee`。该模式跳过下载并清空发布版本标签。
 
 可通过 `LINA_BRANCH` 和 `LUNA_BRANCH` 指定前端分支，设置 `PUSH_ENABLED=true` 将选中的 Web 镜像推送到镜像仓库。
 

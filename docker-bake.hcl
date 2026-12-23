@@ -1,5 +1,5 @@
 variable "JUMPGATE_IMAGE" {
-    default = "jumpgate:local"
+    default = ""
 }
 
 variable "VERSION" {
@@ -68,10 +68,13 @@ target "ee" {
     context = "."
     dockerfile = "Dockerfile-ee"
     tags = ["jumpserver/web:${VERSION}-ee"]
+    secret = JUMPGATE_IMAGE == "" ? ["id=jumpgate_token,env=JUMPGATE_TOKEN"] : []
     output = PUSH_ENABLED ? ["type=registry"] : ["type=docker"]
     args = {
         VERSION = "${VERSION}"
-        JUMPGATE_IMAGE = "${JUMPGATE_IMAGE}"
+        JUMPGATE_IMAGE = JUMPGATE_IMAGE == "" ? null : JUMPGATE_IMAGE
+        JUMPGATE_RELEASE = JUMPGATE_IMAGE == "" ? null : ""
+        JUMPGATE_REVISION = JUMPGATE_IMAGE == "" ? null : ""
     }
     contexts = {
         "jumpserver/web:${VERSION}-ce" = "target:ce"
