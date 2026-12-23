@@ -10,7 +10,7 @@
 
 | 需求 | 镜像 |
 | --- | --- |
-| 使用管理后台、Web 终端，并提供 Linux PAM Agent 下载 | **CE**，由 [`Dockerfile`](./Dockerfile) 构建 |
+| 使用管理后台和 Web 终端 | **CE**，由 [`Dockerfile`](./Dockerfile) 构建 |
 | 在上述功能之外，本地提供录像回放、桌面客户端、WebLite 和应用发布依赖 | **EE**，由 [`Dockerfile-ee`](./Dockerfile-ee) 构建 |
 
 ### 企业版由哪个网关提供 Web 服务？
@@ -25,12 +25,12 @@
 | --- | --- |
 | `/` 或 `/ui/` | Lina 管理后台 |
 | `/luna/` | Luna Web 终端与连接工作台 |
-| `/download/pam/` | CE 和 EE 都提供 Linux `amd64`、`arm64` 的 PAM Agent 二进制文件和 `SHA256SUMS` |
+| `/static/pam/<版本号>/` | Core 通过共享静态目录提供 PAM Agent 二进制文件和 `SHA256SUMS`。请使用应用接入向导中的下载链接。 |
 | `/download/public/` | EE 提供 Windows x64 和 Apple 芯片 Mac 的 JumpServer 桌面客户端安装包 |
 | `/download/applets/` | EE 提供 WebLite x64 MSI 以及 Tinker、DBX 等离线应用包 |
 | `/player/` | EE 提供录像播放器 |
 
-两个版本都由 Web 容器直接提供镜像内已打包的文件。请求 `/download/` 下缺失的文件时，内置 Nginx 配置会将浏览器重定向到 `static.jumpserver.org` 上的同一路径。离线部署时，请确认镜像已包含用户需要下载的每个文件。见 [`includes/common.conf`](./includes/common.conf)。
+离线部署时，请将 Core 的静态目录挂载到 Web 容器的 `/opt/jumpserver/data/static`，供用户下载 PAM Agent。其他下载文件请确认已包含在 Web 镜像中。如果 `/download/` 下缺少文件，[Nginx](./includes/common.conf) 会将浏览器重定向到 `static.jumpserver.org` 上的同一路径。
 
 ### 部署后怎么确认能用？
 
@@ -67,7 +67,7 @@ VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
 VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
 ```
 
-可通过 `LINA_BRANCH` 和 `LUNA_BRANCH` 指定前端分支，用 `PAM_AGENT_VERSION` 覆盖固定的 PAM Agent 版本，或设置 `PUSH_ENABLED=true` 将选中的 Web 镜像推送到镜像仓库。
+可通过 `LINA_BRANCH` 和 `LUNA_BRANCH` 指定前端分支，设置 `PUSH_ENABLED=true` 将选中的 Web 镜像推送到镜像仓库。
 
 如果构建器已能找到 `jumpserver/lina:${VERSION}` 和 `jumpserver/luna:${VERSION}`，可以直接构建 CE。
 
@@ -81,7 +81,6 @@ docker buildx build --build-arg VERSION="${VERSION}" \
 
 | 资源 | 版本文件与下载脚本 | 需要重建 |
 | --- | --- | --- |
-| PAM Agent | [`pam-agent-version.txt`](./pam-agent-version.txt) · [`pam-agent.sh`](./pam-agent.sh)。构建时下载两个架构的 Linux 二进制文件，并按 `SHA256SUMS` 校验。 | CE，若发布 EE 则随后重建 EE |
 | 桌面客户端或 WebLite | [`client-version.txt`](./client-version.txt) · [`client.sh`](./client.sh)。`CLIENT_VERSION` 和 `WEBLITE_VERSION` 分别固定 Luna 中的两个发布版本。桌面客户端保留 `Client_<ver>_*` 兼容软链接。 | 仅 EE |
 | 录像播放器、Tinker、DBX、OpenSSH 或 `mongosh` | [`versions.txt`](./versions.txt) · [`static.sh`](./static.sh)。更新版本时同步修改 `versions.txt` 注释中列出的 JumpServer 关联位置。 | 先重建 `web-static`，再引用新的基础镜像标签重建 EE |
 

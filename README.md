@@ -10,7 +10,7 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 
 | If you need… | Choose |
 | --- | --- |
-| The management console, web terminal, and Linux PAM Agent downloads | **CE**, built from [`Dockerfile`](./Dockerfile) |
+| The management console and web terminal | **CE**, built from [`Dockerfile`](./Dockerfile) |
 | The same features plus locally hosted session playback, desktop client installers, WebLite, and applet dependencies | **EE**, built from [`Dockerfile-ee`](./Dockerfile-ee) |
 
 ### Which gateway serves the enterprise portal?
@@ -25,12 +25,12 @@ In the EE installer, set `WEB_GATEWAY=nginx` or `WEB_GATEWAY=jumpgate` in `confi
 | --- | --- |
 | `/` or `/ui/` | The Lina management console |
 | `/luna/` | The Luna web terminal and connection workspace |
-| `/download/pam/` | PAM Agent binaries for Linux `amd64` and `arm64`, plus `SHA256SUMS`, in both editions |
+| `/static/pam/<version>/` | PAM Agent binaries and `SHA256SUMS` from Core's shared static directory. Use the download links in the application access wizard. |
 | `/download/public/` | JumpServer Desktop Client installers for Windows x64 and macOS Apple silicon in EE |
 | `/download/applets/` | The WebLite x64 MSI and offline applet packages such as Tinker and DBX in EE |
 | `/player/` | The session recording player in EE |
 
-Both editions serve bundled downloads from the Web container. For any file missing under `/download/`, the bundled Nginx configuration redirects the browser to the same path on `static.jumpserver.org`. In an offline deployment, verify that the image contains each file your users need. See [`includes/common.conf`](./includes/common.conf).
+For offline deployments, mount Core's static directory at `/opt/jumpserver/data/static` in the Web container for PAM Agent downloads. For other downloads, verify that the Web image contains the files your users need. When a file is missing under `/download/`, [Nginx](./includes/common.conf) redirects the browser to the same path on `static.jumpserver.org`.
 
 ### What should I check after deployment?
 
@@ -80,7 +80,7 @@ docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate
 VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
 ```
 
-Set `LINA_BRANCH` and `LUNA_BRANCH` to select frontend branches, `PAM_AGENT_VERSION` to override the pinned PAM Agent release, or `PUSH_ENABLED=true` to push the selected Web image to the registry.
+Set `LINA_BRANCH` and `LUNA_BRANCH` to select frontend branches. Set `PUSH_ENABLED=true` to push the selected Web image to the registry.
 
 If your builder can already resolve `jumpserver/lina:${VERSION}` and `jumpserver/luna:${VERSION}`, you can build CE directly.
 
@@ -94,7 +94,6 @@ docker buildx build --build-arg VERSION="${VERSION}" \
 
 | Asset | Version file and downloader | Rebuild |
 | --- | --- | --- |
-| PAM Agent | [`pam-agent-version.txt`](./pam-agent-version.txt) · [`pam-agent.sh`](./pam-agent.sh). The build downloads both Linux binaries and verifies them against `SHA256SUMS`. | CE, then EE if you ship it |
 | Desktop Client or WebLite | [`client-version.txt`](./client-version.txt) · [`client.sh`](./client.sh). `CLIENT_VERSION` and `WEBLITE_VERSION` pin separate Luna releases. The Desktop Client keeps the `Client_<ver>_*` compatibility symlinks. | EE only |
 | Session player, Tinker, DBX, OpenSSH, or `mongosh` | [`versions.txt`](./versions.txt) · [`static.sh`](./static.sh). Update the corresponding JumpServer references listed in `versions.txt` when changing versions. | `web-static`, then EE with the new base image tag |
 

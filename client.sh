@@ -30,8 +30,8 @@ download_release() {
     else
         status=$?
     fi
-    # Match PAM downloads: retry only a network failure against the same official
-    # URL. Certificate, authentication and HTTP failures retain their error status.
+    # Retry only network failures against the same official URL.
+    # Certificate, authentication and HTTP failures retain their error status.
     if [ "${status}" -ne 4 ] || [ "${url}" != "${official_url}" ]; then
         return "${status}"
     fi
