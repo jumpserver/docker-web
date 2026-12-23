@@ -60,7 +60,7 @@ When Helm mounts `/etc/nginx/sites-enabled/jms.conf`, the startup script uses th
 
 ### How do I enable TLCP in Enterprise Edition?
 
-Build the enterprise image with the pinned JumpGate `gateway-tlcp` stage.
+The default enterprise build includes the pinned JumpGate TLCP release.
 The standard Web target and NGINX continue to use their existing system libraries.
 The installer provisions the ordinary HTTPS identity first. JDMC can then upload
 the signing and encryption pairs together. Its existing `nginx -t` and
@@ -76,9 +76,12 @@ Run Docker Buildx Bake from the repository root. It builds Lina and Luna as depe
 
 ```bash
 VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
-docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate
-VERSION=dev docker buildx bake ee    # jumpserver/web:dev-ee
+JUMPGATE_TOKEN="$(gh auth token)" VERSION=dev docker buildx bake ee
 ```
+
+For EE, pass a GitHub token with read-only Contents access to the private JumpGate repository via a BuildKit secret. The release tag, full commit and SHA256 of each Linux TLCP image archive live in `Dockerfile-ee`. Update all four values together. The build verifies the archive and image metadata before copying the executable, console, private TLS libraries and licenses. A download or validation failure stops the build. CE requires no token.
+
+For a local source build, first run `docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate`, then `JUMPGATE_IMAGE=jumpgate:local docker buildx bake ee`. This skips the download and clears release labels.
 
 Set `LINA_BRANCH` and `LUNA_BRANCH` to select frontend branches. Set `PUSH_ENABLED=true` to push the selected Web image to the registry.
 

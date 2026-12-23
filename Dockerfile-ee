@@ -1,6 +1,62 @@
 # syntax=docker/dockerfile:1
 ARG VERSION=dev
-ARG JUMPGATE_IMAGE=jumpgate:local
+# Update the tag, Git commit and both *-tlcp-image.tar.gz SHA256s together.
+ARG JUMPGATE_RELEASE=v1.0.0-rc.6
+ARG JUMPGATE_REVISION=6e6db7a9c9210b99a55469e89f10bf369f7d9f2e
+ARG JUMPGATE_IMAGE=gate-release
+
+FROM --platform=$BUILDPLATFORM python:3.13-slim AS gate-download
+ARG TARGETOS TARGETARCH JUMPGATE_RELEASE JUMPGATE_REVISION
+COPY jumpgate/extract-release.py /tmp/
+RUN --mount=type=secret,id=jumpgate_token,required=true <<'SH'
+set -eu
+case "$TARGETOS/$TARGETARCH" in
+    linux/amd64) sha=e17dc376cc2a10e4aa5759c55edebeba0355e8ffc6b61fa90fb846e45f378f25 ;;
+    linux/arm64) sha=fd4f162dc23cd9d3b1bd884c484bdc3c702898504f4cafe789fe49f1692f4d0a ;;
+    *) echo "Unsupported JumpGate platform: $TARGETOS/$TARGETARCH" >&2; exit 1 ;;
+esac
+python - <<'PY'
+from http.client import HTTPException
+import json, os, shutil, time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+api = "https://api.github.com/repos/jumpserver-dev/jumpgate/releases"
+tag = os.environ["JUMPGATE_RELEASE"]
+name = f"jumpgate-{tag}-linux-{os.environ['TARGETARCH']}-tlcp-image.tar.gz"
+token = Path("/run/secrets/jumpgate_token").read_text().strip()
+
+def request(endpoint, accept):
+    req = Request(f"{api}/{endpoint}", headers={"Accept": accept})
+    # GitHub redirects assets to signed storage URLs. Never forward the token.
+    req.add_unredirected_header("Authorization", f"Bearer {token}")
+    return urlopen(req, timeout=90)
+
+for attempt in range(3):
+    try:
+        with request(f"tags/{tag}", "application/vnd.github+json") as response:
+            release = json.load(response)
+        asset, = [a for a in release["assets"] if a["name"] == name and a["state"] == "uploaded"]
+        print(f"Downloading {name}", flush=True)
+        with request(f"assets/{asset['id']}", "application/octet-stream") as response, open("/tmp/gate.tar.gz", "wb") as out:
+            shutil.copyfileobj(response, out)
+            if out.tell() != asset["size"]:
+                raise OSError("Incomplete JumpGate download")
+        break
+    except (OSError, HTTPException) as exc:
+        if attempt == 2 or (isinstance(exc, HTTPError) and exc.code < 500 and exc.code != 429):
+            raise
+        time.sleep(2 ** attempt)
+PY
+echo "$sha  /tmp/gate.tar.gz" | sha256sum -c -
+python /tmp/extract-release.py
+rm /tmp/gate.tar.gz
+SH
+
+FROM scratch AS gate-release
+COPY --from=gate-download /out/ /
+
 FROM ${JUMPGATE_IMAGE} AS gate
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS adapter
 ARG TARGETOS TARGETARCH
@@ -24,7 +80,8 @@ RUN set -ex \
 
 # One versioned Web image. Keep the CE nginx layers and the EE assets in
 # place, and take only the executable, console and license from JumpGate.
-ARG VERSION
+ARG VERSION JUMPGATE_RELEASE JUMPGATE_REVISION
+LABEL org.jumpserver.gateway.release="${JUMPGATE_RELEASE}" org.jumpserver.gateway.revision="${JUMPGATE_REVISION}"
 LABEL org.jumpserver.web.engines="nginx,jumpgate" org.jumpserver.gateway="jumpgate" org.jumpserver.gateway.streams="1" org.jumpserver.gateway.tlcp="1" org.jumpserver.gateway.version="${VERSION}-ee"
 USER root
 ENV JUMPGATE_STATIC_ROOTS="/opt/lina:/opt/luna:/opt/player:/opt/download:/opt/jumpserver/data/static:/opt/jumpserver/data/.well-known:/opt/jumpserver/data/WW_verify_*.txt" \
