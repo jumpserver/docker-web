@@ -1,6 +1,6 @@
 # Enterprise Web integration
 
-Build `Dockerfile-ee` with the matching `jumpserver/web:<version>-ce` parent and the `jumpgate_token` BuildKit secret. The Dockerfile pins the TLCP release for each architecture. CI records its Git revision in `org.jumpserver.gateway.revision`. The EE package ships only `web:<version>-ee`. The asset layers, native NGINX and CE initialization are inherited. The private build contributes its daemon, console and license. The adapter runs only in JumpGate mode.
+Build `Dockerfile-ee` with the matching `jumpserver/web:<version>-ce` parent and pull access to the enterprise registry. The Dockerfile selects the multi-platform JumpGate image and verifies the embedded tag and Git revision. CI records its Git revision in `org.jumpserver.gateway.revision`. The EE package ships only `web:<version>-ee`. The asset layers, native NGINX and CE initialization are inherited. The private build contributes its daemon, console and license. The adapter runs only in JumpGate mode.
 
 The installer selects the command and the matching health check, mounts and port plan from `WEB_GATEWAY` in `config.txt`. Use `nginx` or `jumpgate` and run `./jmsctl.sh gateway apply`. Both share the external TCP and UDP mappings. Drain sessions before changing engines. Switching to NGINX disables JumpGate policies and console sign-in. A failed JumpGate start never triggers an automatic downgrade. Recover a failed release upgrade with the previous release and its matching data and configuration.
 
