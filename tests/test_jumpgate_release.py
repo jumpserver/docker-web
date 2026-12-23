@@ -1,68 +1,38 @@
-"""Offline tests for the Docker save subset used by JumpGate releases."""
-import io
-import json
+"""Offline contract checks for the private multi-architecture image."""
 from pathlib import Path
-import runpy
-import tarfile
-import tempfile
+import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
-extract = runpy.run_path(str(ROOT / "jumpgate/extract-release.py"))["extract"]
-TAG, REV = "v1.2.3-rc.1", "a" * 40
-FILES = ("usr/local/bin/jumpgate", "usr/share/jumpgate/web/index.html",
-         "usr/share/jumpgate/tlcp/lib/libssl.so.3", "usr/share/jumpgate/tlcp/lib/libcrypto.so.3",
-         "usr/share/doc/jumpgate/licenses/tongsuo")
+EE = (ROOT / 'Dockerfile-ee').read_text()
 
 
-def pack(archive, name, data):
-    entry = tarfile.TarInfo(name)
-    entry.size = len(data)
-    archive.addfile(entry, io.BytesIO(data))
+class JumpGateImageTest(unittest.TestCase):
+    def test_pin_in_ee_dockerfile_only(self):
+        pins = re.findall(r'^ARG JUMPGATE_RELEASE=(.*)$', EE, re.M)
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r'^[\w][\w.-]{0,127}$')
+        self.assertNotEqual(pins[0], 'latest')
+        self.assertRegex(EE, r'(?m)^ARG JUMPGATE_REVISION=[0-9a-f]{40}$')
+        self.assertRegex(EE, r'(?m)^ARG JUMPGATE_DIGEST=sha256:[0-9a-f]{64}$')
+        self.assertIn('FROM registry.fit2cloud.com/jumpserver/jumpgate:'
+                      '${JUMPGATE_RELEASE}@${JUMPGATE_DIGEST} AS gate', EE)
+        self.assertIn('org.jumpserver.gateway.digest="${JUMPGATE_DIGEST}"', EE)
+        self.assertNotIn('jumpgate', (ROOT / 'Dockerfile').read_text().lower())
+        self.assertNotIn('jumpgate', (ROOT / 'docker-bake.hcl').read_text().lower())
 
+    def test_copy_runtime_and_verify_identity(self):
+        self.assertEqual(re.findall(r'^COPY --from=gate (\S+) \1$', EE, re.M), [
+            '/usr/local/bin/jumpgate', '/usr/share/jumpgate', '/usr/share/doc/jumpgate'])
+        self.assertIn('test "$(cat /usr/share/jumpgate/IMAGE_TAG)" = "$JUMPGATE_RELEASE"', EE)
+        self.assertIn('test "$(cat /usr/share/jumpgate/REVISION)" = "$JUMPGATE_REVISION"', EE)
+        self.assertIn('test -s /usr/share/doc/jumpgate/licenses/tongsuo', EE)
+        for lib in ('ssl', 'crypto'):
+            self.assertIn(f'lib{lib}.so.3 => /usr/share/jumpgate/tlcp/lib/', EE)
 
-class JumpGateReleaseTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.image = self.root / "gate.tar.gz"
-        self.output = self.root / "output"
-
-    def build(self, files=FILES, tlcp="1"):
-        config = {"os": "linux", "architecture": "arm64", "config": {"Labels": {
-            "org.opencontainers.image.version": TAG[1:],
-            "org.opencontainers.image.revision": REV,
-            "org.jumpserver.gateway.tlcp": tlcp}}}
-        layer = io.BytesIO()
-        with tarfile.open(fileobj=layer, mode="w:gz") as data:
-            for path in files:
-                pack(data, path, b"fixture")
-        with tarfile.open(self.image, "w:gz") as archive:
-            pack(archive, "manifest.json", b'[{"Config":"config","Layers":["layer"]}]')
-            pack(archive, "config", json.dumps(config).encode())
-            pack(archive, "layer", layer.getvalue())
-
-    def test_extracts_only_runtime(self):
-        self.build(FILES + ("etc/passwd", "usr/local/bin/unrelated"))
-        extract(self.image, self.output, "arm64", TAG, REV)
-        paths = [str(p.relative_to(self.output)) for p in self.output.rglob("*") if p.is_file()]
-        self.assertCountEqual(paths, FILES)
-
-    def test_rejects_wrong_build(self):
-        self.build()
-        for args in (("amd64", TAG, REV), ("arm64", "v2", REV), ("arm64", TAG, "b" * 40)):
-            with self.assertRaises(ValueError):
-                extract(self.image, self.output, *args)
-        self.build(tlcp="0")
-        with self.assertRaises(ValueError):
-            extract(self.image, self.output, "arm64", TAG, REV)
-
-    def test_rejects_incomplete_or_unsafe_layers(self):
-        for files in (FILES[:-1], FILES + ("usr/share/jumpgate/../../../other",),
-                      FILES + ("usr/share/jumpgate/.wh.web",)):
-            self.build(files)
-            with self.assertRaises(ValueError):
-                extract(self.image, self.output, "arm64", TAG, REV)
-        self.assertFalse((self.output / "other").exists())
+    def test_no_source_checkout_or_release_download(self):
+        for legacy in ('jumpgate_token', 'api.github.com', 'extract-release', 'gate-download',
+                       'gateway-tlcp', 'jumpgate:local', 'JUMPGATE_IMAGE'):
+            self.assertNotIn(legacy, EE)
+        self.assertIn('FROM jumpserver/web:${VERSION}-ce', EE)
+        self.assertIn('org.jumpserver.web.engines="nginx,jumpgate"', EE)
