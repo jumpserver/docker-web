@@ -76,12 +76,10 @@ Run Docker Buildx Bake from the repository root. It builds Lina and Luna as depe
 
 ```bash
 VERSION=dev docker buildx bake       # jumpserver/web:dev-ce
-JUMPGATE_TOKEN="$(gh auth token)" VERSION=dev docker buildx bake ee
+VERSION=dev docker buildx bake ee
 ```
 
-For EE, pass a GitHub token with read-only Contents access to the private JumpGate repository via a BuildKit secret. The release tag, full commit and SHA256 of each Linux TLCP image archive live in `Dockerfile-ee`. Update all four values together. The build verifies the archive and image metadata before copying the executable, console, private TLS libraries and licenses. A download or validation failure stops the build. CE requires no token.
-
-For a local source build, first run `docker build --target gateway-tlcp -t jumpgate:local /path/to/jumpgate`, then `JUMPGATE_IMAGE=jumpgate:local docker buildx bake ee`. This skips the download and clears release labels.
+The EE builder needs pull access to `registry.fit2cloud.com/jumpserver/jumpgate`. Update the image tag, multi-platform digest and Git revision in `Dockerfile-ee` together after an independent JumpGate release. BuildKit selects the target architecture. Web verifies both values and copies only the executable, console, private TLS libraries and licenses. CE has no JumpGate dependency.
 
 Set `LINA_BRANCH` and `LUNA_BRANCH` to select frontend branches. Set `PUSH_ENABLED=true` to push the selected Web image to the registry.
 
