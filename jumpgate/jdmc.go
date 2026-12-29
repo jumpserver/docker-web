@@ -294,6 +294,14 @@ func legacyControl(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The control API accepts only flattened TOML. Resolve includes on the
+	// local filesystem with the same identity as the daemon, never via RPC.
+	if splitSource(disk) {
+		disk, err = subprocess("/usr/local/bin/jumpgate", []string{"check", "--print", configPath}, nil)
+		if err != nil {
+			return fmt.Errorf("expand JumpGate source: %w", err)
+		}
+	}
 	if next != "" && next != old {
 		disk, err = candidateTLS(disk, next)
 		if err != nil {

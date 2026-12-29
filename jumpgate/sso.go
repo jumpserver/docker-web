@@ -9,9 +9,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 // The console stays in the jms_web network namespace. Only Core gets the
@@ -59,7 +62,7 @@ func ssoConfig(origin string) []byte {
 // static directory grants and certificate/key pair, before activation.
 func validateGateway(data []byte) error {
 	check := func(data []byte) error {
-		path, err := writeTemporary(data)
+		path, err := writeCandidate(configPath, data)
 		if err != nil {
 			return err
 		}
@@ -78,8 +81,28 @@ func validateGateway(data []byte) error {
 	return check(data)
 }
 
+func splitSource(data []byte) bool {
+	var source struct {
+		Includes []string `toml:"includes"`
+	}
+	return toml.Unmarshal(data, &source) == nil && source.Includes != nil
+}
+
+// Relative includes must be checked beside the entry point, under the same
+// unprivileged identity. Standalone SSO projections still use private tmpfs.
+func writeCandidate(entry string, data []byte) (string, error) {
+	if splitSource(data) {
+		return writeIn(filepath.Dir(entry), data)
+	}
+	return writeTemporary(data)
+}
+
 func writeTemporary(data []byte) (string, error) {
-	f, err := os.CreateTemp("/tmp", "gateway-*.toml")
+	return writeIn("/tmp", data)
+}
+
+func writeIn(dir string, data []byte) (string, error) {
+	f, err := os.CreateTemp(dir, ".gateway-*.toml")
 	if err != nil {
 		return "", err
 	}
