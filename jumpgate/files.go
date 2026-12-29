@@ -75,6 +75,10 @@ func servePrivateFile(w http.ResponseWriter, r *http.Request, dir *dirRoot, name
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
+	if p == "/healthz" && r.Method == http.MethodGet {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if s.sessionCheck != nil && p == "/v1/session" {
 		s.sessionCheck.ServeHTTP(w, r)
 		return

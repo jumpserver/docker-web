@@ -88,6 +88,10 @@ func publishedPort(value, defHost string) (string, uint64, error) {
 }
 
 func render(get func(string) string) ([]byte, error) {
+	return renderTemplate(get, bundledHealthChecks())
+}
+
+func renderTemplate(get func(string) string, probes bool) ([]byte, error) {
 	var b bytes.Buffer
 	write := func(format string, v ...any) { fmt.Fprintf(&b, format, v...) }
 	lan := "0.0.0.0"
@@ -162,6 +166,9 @@ func render(get func(string) string) ([]byte, error) {
 	}
 	pool := func(id, url string, discover bool) {
 		write("\n[upstreams.%s]\nendpoints = [%q]\nrefresh_dns = %t\nconnect_timeout_ms = 30000\nidle_timeout_ms = 600000\n", id, url, discover)
+		if probes {
+			write("health_check = { %s }\n", healthFields(id, ", "))
+		}
 	}
 	labels := map[string]string{
 		"web-portal": "JumpServer 门户", "lina": "Lina 管理门户", "luna": "Luna 终端工作台",
@@ -405,7 +412,16 @@ func initializeWithCheck(path string, apply bool, validate func([]byte) error) e
 	// A renamed installer baseline may coexist with an operator-owned policy.
 	// Only migrate the exact old generated mount. Never reserialize the rest.
 	if sErr == nil && !bytes.Equal(b, prev) && !bytes.Equal(old, prev) && consoleSuffix(old, prev) == nil {
-		if migrated, ok := migrateLegacyConsole(old, prev, b, os.Getenv("JUMPGATE_SSO_ORIGIN") != ""); ok {
+		sso := os.Getenv("JUMPGATE_SSO_ORIGIN") != ""
+		migrated, ok := migrateLegacyConsole(old, prev, b, sso)
+		if !ok && bundledHealthChecks() {
+			legacy, err := renderTemplate(os.Getenv, false)
+			if err != nil {
+				return err
+			}
+			migrated, ok = addHealthChecks(old, prev, legacy, b, sso)
+		}
+		if ok {
 			if err := checkManagedListeners(migrated, b); err != nil {
 				return err
 			}
