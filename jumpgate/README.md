@@ -30,6 +30,36 @@ The installer uses a single plan for Compose port mappings and `JUMPGATE_STREAMS
 
 The consolidated KoKo and Razor receivers trust a dedicated sender address for PROXY v1. Clients send the native protocol by default. When an external load balancer supplies PROXY v1 or v2, select only the corresponding listeners and configure the exact trusted sender CIDRs. UDP relays datagrams without a PROXY header. The older TCP-only environment variable remains supported for earlier installers.
 
+## Upstream health checks
+
+EE Web reads the capability marker `/usr/share/jumpgate/active-health-v1` copied from the pinned gateway image. Older tagged images keep their original template. When the marker is present, enabled HTTP pools check each resolved endpoint every 10 seconds with a 3 second deadline. Three consecutive failures remove an endpoint from rotation and two consecutive successes restore it. A pool with no available endpoint returns 503.
+
+| Pool | Check |
+| --- | --- |
+| Core | GET `/api/health/`, 2xx and a top-level JSON boolean `status = true` |
+| KoKo, Kael | GET `/koko/health/`, GET `/kael/health/ready` |
+| Razor, NEC | GET `/razor/health/`, GET `/nec/health/` |
+| Standalone Chen | GET `/ready` |
+| Local adapter | GET `/healthz` checks the adapter process only |
+| SSO console | TCP connection to the loopback listener |
+
+No probes log in, open asset sessions, or change TCP/UDP listeners. Review HTTP checks in the upstream editor and use endpoint details on the topology for diagnosis.
+
+When only the health defaults change, the migration adds missing checks on matching managed addresses, keeping operator edits, custom probes and changed endpoints intact. Unrecognized baselines still require review. Once the defaults have migrated, explicitly disabled checks stay disabled.
+
+## Optional WAF policy files
+
+With a fragment-aware JumpGate image and matching installer, put `includes = ["waf.d/core.toml"]` at the top of `/etc/jumpgate/config/gateway.toml` and create the following file next to it under `waf.d/core.toml`. Keep the directory and files writable by the gateway service account (UID 65534). Leave `.installer-defaults` untouched.
+
+```toml
+[[route_security.core-api.waf_rules]]
+id = "deny-example"
+action = "block"
+conditions = [{field="path", op="equals", value="/api/example-private"}]
+```
+
+This applies only to `core-api`. More specific session and ticket routes have separate IDs. Check and reload the entry point once after changing the file layout. Publishing from the console or CLI now updates the declaring files, including after rollback. The installer snapshots the selected files for preflight and recovery. Single-file installations continue to use their original file. Starting from a flattened `check --print` export also uses single-file mode.
+
 ## Upgrade contract
 
 The installer invokes `check-migration` against an isolated copy before switching. The active `gateway.toml` and the generated `.installer-defaults` baseline are distinct. If only the installer template changed, regenerate it and preserve the local console settings. If an operator edited the active policy and the template also changed, stop and review the generated candidate. Restore a missing active policy from backup. Conflicting edits to managed sockets or pre-existing pilot listeners require review before handover.
