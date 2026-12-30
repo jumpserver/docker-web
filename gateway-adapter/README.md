@@ -1,4 +1,6 @@
-# Enterprise Web integration
+# JumpServer gateway adapter
+
+The EE image builds `jms-gateway-adapter` from `gateway-adapter/` and installs it in `/usr/local/bin`. Both `jumpgate-jms` and `jumpwaf-jms` remain available as symlinks to this executable so existing JDMC releases and upgrade scripts can keep using the old commands. When administering older Web images, use the command shipped with that image. The gateway command, configuration paths and environment variables are unchanged.
 
 Build `Dockerfile-ee` with the matching `jumpserver/web:<version>-ce` parent and pull access to the enterprise registry. The Dockerfile selects the multi-platform JumpGate image and verifies the embedded tag and Git revision. CI records its Git revision in `org.jumpserver.gateway.revision`. The EE package ships only `web:<version>-ee`. The asset layers, native NGINX and CE initialization are inherited. The private build contributes its daemon, console and license. The adapter runs only in JumpGate mode.
 

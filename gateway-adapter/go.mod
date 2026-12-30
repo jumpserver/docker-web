@@ -1,4 +1,4 @@
-module github.com/jumpserver/docker-web/jumpgate
+module github.com/jumpserver/docker-web/gateway-adapter
 
 go 1.24
 

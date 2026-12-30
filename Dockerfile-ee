@@ -10,11 +10,11 @@ FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS adapter
 ARG TARGETOS TARGETARCH
 ARG GOPROXY=https://proxy.golang.org
 WORKDIR /src
-COPY jumpgate/go.mod jumpgate/go.sum ./
+COPY gateway-adapter/go.mod gateway-adapter/go.sum ./
 RUN go mod download
-COPY jumpgate/*.go ./
+COPY gateway-adapter/*.go ./
 RUN go test -mod=readonly ./... && \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags='-s -w' -o /jumpgate-jms .
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags='-s -w' -o /jms-gateway-adapter .
 
 FROM jumpserver/web-static:20261207_090116 AS static
 FROM jumpserver/web:${VERSION}-ce
@@ -37,7 +37,7 @@ ENV JUMPGATE_STATIC_ROOTS="/opt/lina:/opt/luna:/opt/player:/opt/download:/opt/ju
 COPY --from=gate /usr/local/bin/jumpgate /usr/local/bin/jumpgate
 COPY --from=gate /usr/share/jumpgate /usr/share/jumpgate
 COPY --from=gate /usr/share/doc/jumpgate /usr/share/doc/jumpgate
-COPY --from=adapter /jumpgate-jms /usr/local/bin/jumpgate-jms
+COPY --from=adapter /jms-gateway-adapter /usr/local/bin/jms-gateway-adapter
 COPY --chmod=755 web-entrypoint.sh /usr/local/bin/jms-web
 RUN set -eu; command -v setpriv; test -x /usr/sbin/nginx; \
     test "$(cat /usr/share/jumpgate/IMAGE_TAG)" = "$JUMPGATE_RELEASE"; \
@@ -50,12 +50,14 @@ RUN set -eu; command -v setpriv; test -x /usr/sbin/nginx; \
     /usr/local/bin/jumpgate --version; \
     install -d -o 65534 -g 65534 -m 700 /run/jumpgate /var/lib/jumpgate /etc/jumpgate/config /var/log/jumpgate /run/jumpwaf-sso; \
     for dir in /usr/local/bin /etc /run /var/lib /var/log /usr/share; do ln -s jumpgate "$dir/jumpwaf"; done; \
-    ln -s jms-web /usr/local/bin/nginx; ln -s jumpgate-jms /usr/local/bin/jumpwaf-jms; \
+    ln -s jms-web /usr/local/bin/nginx; \
+    ln -s jms-gateway-adapter /usr/local/bin/jumpgate-jms; \
+    ln -s jms-gateway-adapter /usr/local/bin/jumpwaf-jms; \
     ln -s jumpgate-bootstrap /run/jumpwaf-bootstrap; \
     test -f /opt/lina/index.html && test -f /opt/luna/index.html; \
     mkdir -p /opt/player; \
-    jumpgate-jms precompress /opt/lina /opt/luna /opt/player; \
-    jumpgate-jms stage-console /usr/share/jumpgate/web/index.html
+    jms-gateway-adapter precompress /opt/lina /opt/luna /opt/player; \
+    jms-gateway-adapter stage-console /usr/share/jumpgate/web/index.html
 EXPOSE 80 443
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/jms-web"]

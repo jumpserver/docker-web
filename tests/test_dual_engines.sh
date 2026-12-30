@@ -20,22 +20,31 @@ probe() {
     docker logs --tail 15 "$cid" >&2 || true
     return 1
 }
-# Exercise the default command including privilege drop, and JDMC dispatch.
+# Both the installer's preflight and the default command re-exec as UID 65534.
+"${run[@]}" --user 0:65534 -e JMS_WEB_ENGINE=jumpgate -e HTTP_PORT=80 "$image" check-migration
 cid=$("${run[@]}" -d --user 0:65534 --tmpfs /run/jdmc-site/managed \
     --tmpfs /run/jdmc-site/cert --tmpfs /run/jdmc-site/gm \
     -e JMS_WEB_ENGINE=jumpgate -e HTTP_PORT=80 "$image")
 probe setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs jumpgate ctl --socket /run/jumpgate/control.sock ready
 [[ $(docker exec "$cid" awk '/^Uid:/{print $2}' /proc/1/status) == 65534 ]]
 docker exec "$cid" nginx -t
-if docker exec "$cid" jumpgate-jms tlcp-status 2>/dev/null; then exit 1; fi
+docker exec "$cid" nginx -s reload
+# Older JDMC releases use an absolute adapter path. Check that each name
+# resolves and executes before asserting the HTTP-only listener rejects TLCP.
+for name in jms-gateway-adapter jumpgate-jms jumpwaf-jms; do
+    adapter="/usr/local/bin/$name"
+    [[ $(docker exec "$cid" readlink -f "$adapter") == /usr/local/bin/jms-gateway-adapter ]]
+    [[ $(docker exec "$cid" "$adapter" console --help) == console ]]
+    if docker exec "$cid" "$adapter" tlcp-status 2>/dev/null; then exit 1; fi
+done
 cleanup; cid=
 # Native operation must not require a working adapter or gateway executable.
 # NGINX must start before the Razor container (including NEC) has a DNS record.
 cid=$("${run_without_razor[@]}" -d -e JMS_WEB_ENGINE=nginx -e HTTPS_PORT=0 -e USE_XPACK=1 -e RAZOR_ENABLED=1 \
     -e 'JMS_NGINX_STREAMS=server { listen 2222; proxy_pass 127.0.0.1:2200; }' \
-    -v /dev/null:/usr/local/bin/jumpgate:ro -v /dev/null:/usr/local/bin/jumpgate-jms:ro "$image" nginx)
+    -v /dev/null:/usr/local/bin/jumpgate:ro -v /dev/null:/usr/local/bin/jms-gateway-adapter:ro "$image" nginx)
 probe check http://127.0.0.1:51980/web/health/
-if docker exec "$cid" jumpgate-jms tlcp-status 2>/dev/null; then exit 1; fi
+docker exec "$cid" sh -ec 'test ! -x /usr/local/bin/jms-gateway-adapter; test ! -x /usr/local/bin/jumpgate'
 config=$(docker exec "$cid" nginx -T)
 [[ $config == *'server razor:8085 resolve;'* && $config == *'proxy_pass http://jms_nec;'* ]]
 docker exec "$cid" nginx -s reload

@@ -15,9 +15,11 @@
 
 ### 企业版由哪个网关提供 Web 服务？
 
-社区版使用原生 NGINX。[Dockerfile-ee](./Dockerfile-ee) 基于同版本社区版，增加企业版资源、JumpGate、控制台和 JumpServer 适配器。企业版只交付一个 `web:<版本>-ee` 镜像。默认启动命令 `jumpgate`，改用 `nginx` 时执行社区版初始化脚本并启动原生 NGINX。两个引擎不会同时运行。
+社区版使用原生 NGINX。[Dockerfile-ee](./Dockerfile-ee) 基于同版本社区版，增加企业版资源、JumpGate、控制台和 JumpServer 适配器 `jms-gateway-adapter`。企业版只交付一个 `web:<版本>-ee` 镜像。默认启动命令 `jumpgate`，改用 `nginx` 时执行社区版初始化脚本并启动原生 NGINX。两个引擎不会同时运行。
 
-在企业版 `config.txt` 里设置 `WEB_GATEWAY=nginx` 或 `WEB_GATEWAY=jumpgate`，执行 `./jmsctl.sh gateway apply` 生效。切换会重建 Web 并断开已有连接。NGINX 不执行 JumpGate 防护策略。详见[集成说明](./jumpgate/README.md)。
+在企业版 `config.txt` 里设置 `WEB_GATEWAY=nginx` 或 `WEB_GATEWAY=jumpgate`，执行 `./jmsctl.sh gateway apply` 生效。切换会重建 Web 并断开已有连接。NGINX 不执行 JumpGate 防护策略。详见[集成说明](./gateway-adapter/README.md)。
+
+企业版镜像在构建时从 `gateway-adapter/` 编译适配器。为兼容旧版 JDMC 和升级脚本，`jumpgate-jms` 和 `jumpwaf-jms` 仍可调用，两个名称都指向 `jms-gateway-adapter`。
 
 ### 用户能访问什么？离线时还能下载哪些文件？
 

@@ -53,7 +53,7 @@ func bootstrapInstalledConsole() error {
 	if err := dir.Sync(); err != nil {
 		return err
 	}
-	cmd := exec.Command("/usr/bin/setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", "/usr/local/bin/jumpgate-jms", "initialize-console")
+	cmd := exec.Command("/usr/bin/setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", adapterBinary, "initialize-console")
 	cmd.ExtraFiles = []*os.File{file}
 	cmd.Stderr = os.Stderr
 	err = cmd.Run()
