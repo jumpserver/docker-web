@@ -6,7 +6,7 @@ set -euo pipefail
 # exports from PID 1, so Compose sets the engine for these calls too.
 if [[ ${0##*/} == nginx ]]; then
     if [[ ${JMS_WEB_ENGINE:-} == jumpgate || -S /run/jumpgate/control.sock ]]; then
-        exec -a nginx /usr/local/bin/jumpgate-jms "$@"
+        exec -a nginx /usr/local/bin/jms-gateway-adapter "$@"
     fi
     exec /usr/sbin/nginx "$@"
 fi
@@ -49,7 +49,7 @@ NGINX
 case "${1:-}" in
     jumpgate)
         shift
-        exec /usr/local/bin/jumpgate-jms "$@"
+        exec /usr/local/bin/jms-gateway-adapter "$@"
         ;;
     nginx)
         shift
@@ -63,7 +63,7 @@ case "${1:-}" in
         exec /docker-entrypoint.sh nginx "$@"
         ;;
     check-migration|render|console)
-        exec /usr/local/bin/jumpgate-jms "$@"
+        exec /usr/local/bin/jms-gateway-adapter "$@"
         ;;
     *)
         echo 'Usage: jms-web jumpgate|nginx [args...]' >&2

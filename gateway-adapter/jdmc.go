@@ -32,7 +32,7 @@ const (
 // long-running origin, daemon and every native control command instead run
 // permanently as the unprivileged gateway identity.
 func unprivileged(args []string) error {
-	return syscall.Exec("/usr/bin/setpriv", append([]string{"setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", "/usr/local/bin/jumpgate-jms"}, args...), os.Environ())
+	return syscall.Exec("/usr/bin/setpriv", append([]string{"setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", adapterBinary}, args...), os.Environ())
 }
 
 func subprocess(program string, args []string, input []byte) ([]byte, error) {

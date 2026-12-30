@@ -30,6 +30,14 @@ class JumpGateImageTest(unittest.TestCase):
         for lib in ('ssl', 'crypto'):
             self.assertIn(f'lib{lib}.so.3 => /usr/share/jumpgate/tlcp/lib/', EE)
 
+    def test_adapter_uses_one_binary_for_current_and_legacy_commands(self):
+        binary = 'jms-gateway-adapter'
+        self.assertIn('COPY gateway-adapter/*.go ./', EE)
+        self.assertIn(f'COPY --from=adapter /{binary} /usr/local/bin/{binary}', EE)
+        for alias in ('jumpgate-jms', 'jumpwaf-jms'):
+            self.assertIn(f'ln -s {binary} /usr/local/bin/{alias}', EE)
+        self.assertNotIn(binary, (ROOT / 'Dockerfile').read_text())
+
     def test_no_source_checkout_or_release_download(self):
         for legacy in ('jumpgate_token', 'api.github.com', 'extract-release', 'gate-download',
                        'gateway-tlcp', 'jumpgate:local', 'JUMPGATE_IMAGE'):

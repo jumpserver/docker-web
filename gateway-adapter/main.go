@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+const adapterBinary = "/usr/local/bin/jms-gateway-adapter"
+
 // Environment names can be mixed during an in-place upgrade. In particular,
 // an explicitly empty trusted-proxy list must not inherit the old value.
 func importLegacyEnvironment() error {

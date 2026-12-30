@@ -15,9 +15,11 @@ JumpServer Web gives administrators and users one address for the JumpServer man
 
 ### Which gateway serves the enterprise portal?
 
-CE uses native NGINX. [Dockerfile-ee](./Dockerfile-ee) extends the matching CE image with the enterprise assets, JumpGate, its console and the JumpServer adapter. The single `web:<version>-ee` image runs one engine at a time. The default command is `jumpgate`. The `nginx` command invokes the CE entrypoint and native NGINX.
+CE uses native NGINX. [Dockerfile-ee](./Dockerfile-ee) extends the matching CE image with the enterprise assets, JumpGate, its console and the `jms-gateway-adapter` binary. The single `web:<version>-ee` image runs one engine at a time. The default command is `jumpgate`. The `nginx` command invokes the CE entrypoint and native NGINX.
 
-In the EE installer, set `WEB_GATEWAY=nginx` or `WEB_GATEWAY=jumpgate` in `config.txt`, then run `./jmsctl.sh gateway apply`. Switching recreates Web and interrupts existing connections. NGINX does not enforce JumpGate policies. See [the integration notes](./jumpgate/README.md).
+In the EE installer, set `WEB_GATEWAY=nginx` or `WEB_GATEWAY=jumpgate` in `config.txt`, then run `./jmsctl.sh gateway apply`. Switching recreates Web and interrupts existing connections. NGINX does not enforce JumpGate policies. See [the integration notes](./gateway-adapter/README.md).
+
+The EE image builds the adapter from `gateway-adapter/`. For older JDMC releases and upgrade scripts, `jumpgate-jms` and `jumpwaf-jms` both link to `jms-gateway-adapter`.
 
 ### What can users access, including in offline deployments?
 
@@ -66,7 +68,7 @@ The installer provisions the ordinary HTTPS identity first. JDMC can then upload
 the signing and encryption pairs together. Its existing `nginx -t` and
 `nginx -s reload` control commands validate the staged files as the gateway user
 and atomically publish a new identity. An incompatible candidate leaves the
-running identity unchanged. Run `docker exec jms_web jumpgate-jms tlcp-status`
+running identity unchanged. Run `docker exec jms_web jms-gateway-adapter tlcp-status`
 to distinguish a ready listener, a JDMC-managed identity and a gateway-managed
 identity. The command is unavailable when the active engine is NGINX.
 
