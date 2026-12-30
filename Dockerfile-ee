@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 ARG VERSION=dev
 # Select a published JumpGate image independently of the Web version.
-ARG JUMPGATE_RELEASE=v1.0.0-rc.8
-ARG JUMPGATE_DIGEST=sha256:57b031cb98b4b4e9caa5df4ec547c881c964c61ab8a7ccfcc7eaa609f213a8b3
-ARG JUMPGATE_REVISION=b46ac768f8300cc98f86d4aa25cc523c014d6fb3
+ARG JUMPGATE_RELEASE=v1.0.0-rc.9
+ARG JUMPGATE_DIGEST=sha256:3e0fb29c1d31787d1e16e0904d0050129d36d6c194d133f31b2dd136a765f152
+ARG JUMPGATE_REVISION=9a44837b45380b4c3274c148b703edcd051b4563
 
 FROM registry.fit2cloud.com/jumpserver/jumpgate:${JUMPGATE_RELEASE}@${JUMPGATE_DIGEST} AS gate
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS adapter
