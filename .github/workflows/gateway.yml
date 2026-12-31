@@ -6,6 +6,8 @@ on:
       - Dockerfile-ee
       - docker-bake.hcl
       - tests/test_jumpgate_release.py
+      - tests/test_private_access.py
+      - 'private-access/**'
       - web-entrypoint.sh
       - tests/test_dual_engines.sh
       - init.sh
@@ -26,6 +28,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s ../tests -p test_jumpgate_release.py
+      - name: Test private access guide and client packaging
+        run: |
+          sh -n ../private-access/build.sh
+          sh -n ../private-access/stage.sh
+          node --check ../private-access/page/guide.js
+          node --check ../private-access/page/languages.js
+          python3 -m unittest discover -s ../tests -p test_private_access.py
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.x'

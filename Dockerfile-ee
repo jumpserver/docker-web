@@ -21,16 +21,21 @@ FROM jumpserver/web:${VERSION}-ce
 
 COPY --from=static /opt/ /opt/
 COPY client.sh client-version.txt /tmp/
+COPY private-access/ /tmp/private-access/
 
+# Enable only tested platforms from client.sh. The 5.3.0 client lacks enrollment.
+ARG PRIVATE_ACCESS_CLIENTS=""
 RUN set -ex \
     && /tmp/client.sh \
-    && rm -f /tmp/client.sh /tmp/client-version.txt
+    && sh /tmp/private-access/build.sh \
+    && rm -rf /tmp/client.sh /tmp/client-version.txt /tmp/private-access
 
 # One versioned Web image. Keep the CE nginx layers and the EE assets in
 # place, and take only the executable, console and license from JumpGate.
 ARG VERSION JUMPGATE_RELEASE JUMPGATE_REVISION JUMPGATE_DIGEST
 LABEL org.jumpserver.gateway.digest="${JUMPGATE_DIGEST}" org.jumpserver.gateway.release="${JUMPGATE_RELEASE}" org.jumpserver.gateway.revision="${JUMPGATE_REVISION}"
-LABEL org.jumpserver.web.engines="nginx,jumpgate" org.jumpserver.gateway="jumpgate" org.jumpserver.gateway.streams="1" org.jumpserver.gateway.tlcp="1" org.jumpserver.gateway.version="${VERSION}-ee"
+LABEL org.jumpserver.web.engines="nginx,jumpgate" org.jumpserver.gateway="jumpgate" org.jumpserver.gateway.streams="1" org.jumpserver.gateway.tlcp="1" org.jumpserver.gateway.version="${VERSION}-ee" \
+    org.jumpserver.private-access.guide="1"
 USER root
 ENV JUMPGATE_STATIC_ROOTS="/opt/lina:/opt/luna:/opt/player:/opt/download:/opt/jumpserver/data/static:/opt/jumpserver/data/.well-known:/opt/jumpserver/data/WW_verify_*.txt" \
     JUMPGATE_COMPAT_PORTS=1 JUMPGATE_COMPONENT_LAYOUT=consolidated
