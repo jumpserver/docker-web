@@ -1,0 +1,5 @@
+ngx_addon_name=ngx_cacheline_module
+ngx_module_type=CORE
+ngx_module_name=ngx_cacheline_module
+ngx_module_srcs="$ngx_addon_dir/ngx_cacheline_module.c"
+. auto/module
