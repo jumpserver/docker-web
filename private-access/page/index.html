@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="jms-private-access" content="1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="light">
+  <title>JumpServer · 私网接入</title>
+  <link rel="icon" href="/download/mark.svg">
+  <link rel="stylesheet" href="/download/guide.css">
+  <script defer src="/download/languages.js"></script>
+  <script defer src="/download/guide.js"></script>
+</head>
+<body>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M9.5 9a2.6 2.6 0 1 1 4.2 2.3c-1.1.8-1.7 1-1.7 2.1M12 17v-.25"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 3h10a1.5 1.5 0 0 1 1.5 1.5V5"/></symbol>
+    <symbol id="done" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+    <symbol id="get" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></symbol>
+    <symbol id="verified" viewBox="0 0 24 24"><path d="m12 2 8 3v7q-1 6-8 10-7-4-8-10V5zM8.7 11.5l2.2 2.3 4.8-5"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M12 11v5m0-9v.4"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+  <header class="bar">
+    <div class="brand"><img alt="" src="/download/mark.svg" width="34" height="34">JumpServer</div>
+    <nav>
+      <button id="showHelp"><svg><use href="#help"/></svg><span data-text="help">接入指南</span></button>
+      <div class="language">
+        <svg><use href="#globe"/></svg><span id="locale"></span><svg><use href="#chevron"/></svg>
+        <select id="language" aria-label="Language"></select>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="story">
+      <div class="eyebrow"><svg><use href="#verified"/></svg><span data-text="label">私网接入</span></div>
+      <h1 data-text="title">安全连接到 JumpServer</h1>
+      <p data-text="intro">此站点仅限私网访问。请先登录客户端建立安全连接，再访问工作台和授权资产。</p>
+      <img class="network" src="/download/network.svg" alt="" width="510" height="270">
+    </section>
+    <section class="card">
+      <div id="start">
+        <h2 data-text="start">使用专用客户端</h2>
+        <p class="tip" data-text="prompt">浏览器询问时，选择「打开 JumpServer」。</p>
+        <a class="primary" id="launch" href="jms2://open"><svg><use href="#screen"/></svg><span data-text="open">打开 JumpServer 客户端</span></a>
+        <button class="alternative" id="showDownloads" aria-controls="downloads"><svg><use href="#get"/></svg><span data-text="missing">未安装或打不开？下载客户端</span></button>
+      </div>
+      <div id="downloads" hidden>
+        <h2 id="clientHeading" tabindex="-1" data-text="client">下载客户端</h2>
+        <div id="packages" hidden>
+          <div class="platform">
+            <div class="device"><svg><use href="#screen"/></svg></div>
+            <div class="details">
+              <div class="platformName"><strong id="system"></strong> <span id="preview" data-text="preview" hidden>预览版</span></div>
+              <div id="meta"></div>
+            </div>
+            <label id="platformPicker" hidden>
+              <span data-text="change">切换</span><svg><use href="#chevron"/></svg>
+              <select id="platform" aria-label="Platform"></select>
+            </label>
+          </div>
+          <a class="primary" id="download" download><svg><use href="#get"/></svg><span data-text="download">下载安装包</span></a>
+          <div class="fine">
+            <span id="compatibility"></span>
+            <button id="verify"><svg><use href="#verified"/></svg><span data-text="hash">校验 SHA-256</span></button>
+          </div>
+          <p class="warning" id="unsigned" hidden><svg><use href="#info"/></svg><span data-text="warning"></span></p>
+        </div>
+        <div id="notice" role="status"><p id="message">…</p><button id="retry" data-text="retry" hidden>重试</button></div>
+        <a class="alternative" id="reopen" href="jms2://open"><svg><use href="#screen"/></svg><span data-text="open">打开 JumpServer 客户端</span></a>
+      </div>
+      <div class="site">
+        <h3 data-text="site">站点地址</h3>
+        <p data-text="login">请在客户端核对站点地址。若未自动填入，可复制下方地址。</p>
+        <div class="origin">
+          <input id="address" aria-label="Site URL" readonly spellcheck="false">
+          <button id="copyAddress"><svg><use href="#copyIcon"/></svg><span data-text="copy">复制</span></button>
+        </div>
+      </div>
+      <noscript>Please enable JavaScript to view available downloads.</noscript>
+    </section>
+  </main>
+  <footer>JumpServer<span>·</span><span data-text="label">私网接入</span></footer>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div class="modalHead"><h2 id="dialogTitle"></h2><button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+    <div class="modalBody">
+      <ol id="steps">
+        <li data-text="installStep"></li><li data-text="loginStep"></li><li data-text="webStep"></li>
+        <li data-text="disconnectStep"></li><li data-text="removeStep"></li>
+      </ol>
+      <div id="integrity">
+        <strong id="filename"></strong><p data-text="hashIntro"></p>
+        <code id="digest"></code>
+        <button id="copyHash"><svg><use href="#copyIcon"/></svg><span data-text="copy">复制</span></button>
+      </div>
+    </div>
+  </dialog>
+  <div role="status" aria-live="polite" id="feedback"></div>
+</body>
+</html>
