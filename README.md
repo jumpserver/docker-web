@@ -93,6 +93,12 @@ docker buildx build --build-arg VERSION="${VERSION}" \
   -t "jumpserver/web:${VERSION}-ce" --load .
 ```
 
+### Hygon VM compatibility
+
+Some Hygon VMs report a one-byte L1 data cache line, which [prevents NGINX from building the SSI hash](https://github.com/nginx/nginx/issues/1555). AMD64 images load `ngx_cacheline_module.so` to restore the compile-time default only when NGINX detects this value. Other architectures skip the module entirely. If you mount a custom `nginx.conf`, preserve the image's `load_module` line.
+
+When updating the NGINX base image, verify the matching upstream source archive and update [SHA256SUMS](./nginx-cacheline/SHA256SUMS). The module must match the NGINX version.
+
 ### Which image do I rebuild to update an installer or the session player?
 
 | Asset | Version file and downloader | Rebuild |
