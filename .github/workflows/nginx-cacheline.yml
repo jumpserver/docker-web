@@ -1,0 +1,28 @@
+name: NGINX cache line compatibility
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - nginx.conf
+      - 'nginx-cacheline/**'
+      - tests/test_nginx_cacheline.sh
+      - .github/workflows/nginx-cacheline.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nginx-cacheline:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.arch == 'X64'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+      - run: docker build --target web-nginx -t web-nginx:test .
+      - run: bash tests/test_nginx_cacheline.sh web-nginx:test
