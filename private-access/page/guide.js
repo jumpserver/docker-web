@@ -8,7 +8,7 @@
     "linux-x64": { name: "Linux · x64", extensions: ["deb"] },
     "linux-arm64": { name: "Linux · ARM64", extensions: ["deb"] }
   };
-  let data, current, feedbackTimer;
+  let data, current, feedbackTimer, requested = false;
   const language = byId("language");
   const platform = byId("platform");
   const modal = byId("modal");
@@ -16,6 +16,12 @@
   // Redirects can inherit an old SPA fragment. Never retain or use it for login.
   if (location.hash || location.search) history.replaceState(null, "", location.pathname);
   byId("address").value = origin;
+  // Only the actual HTTPS origin may prefill the desktop login form. Never
+  // forward a deep link, credentials or a caller-supplied site parameter.
+  if (location.protocol === "https:") {
+    const launchUrl = "jms2://open?site=" + encodeURIComponent(origin);
+    byId("launch").href = byId("reopen").href = launchUrl;
+  }
 
   function normalize(lang) {
     const code = lang.replaceAll("_", "-").toLowerCase();
@@ -103,6 +109,7 @@
     byId("digest").textContent = current.sha256;
   }
   async function load() {
+    requested = true;
     current = data = undefined;
     render();
     try {
@@ -163,6 +170,34 @@
     render();
   };
   byId("retry").onclick = load;
+
+  // Browsers don't expose protocol registration. Use a normal link and
+  // the original click gesture. If the page stays in front, offer the
+  // package picker without forcing a download or claiming to detect an app.
+  let fallback;
+  function stopWaiting() {
+    clearTimeout(fallback);
+  }
+  function downloads() {
+    stopWaiting();
+    byId("start").hidden = true;
+    byId("downloads").hidden = false;
+    byId("clientHeading").focus({ preventScroll: true });
+    if (!requested) load();
+  }
+  function launch(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    stopWaiting();
+    byId("downloads").hidden = true;
+    byId("start").hidden = false;
+    fallback = setTimeout(() => {
+      if (!document.hidden && document.hasFocus() && !modal.open) downloads();
+    }, 2400);
+  }
+  byId("launch").onclick = byId("reopen").onclick = launch;
+  byId("showDownloads").onclick = downloads;
+  window.addEventListener("blur", stopWaiting);
+  window.addEventListener("pagehide", stopWaiting);
+  document.addEventListener("visibilitychange", stopWaiting);
   translate();
-  load();
 })();

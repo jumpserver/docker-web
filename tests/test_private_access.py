@@ -1,5 +1,6 @@
 """Build the public download tree offline, without fetching client releases."""
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +9,20 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE = ROOT / "private-access/stage.sh"
+
+
+class GuideMarkup(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = {}
+        self.translations = set()
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if "data-text" in fields:
+            self.translations.add(fields["data-text"])
+        if tag == "a":
+            self.links[fields.get("id")] = fields.get("href")
 
 
 class PrivateDownloadsTest(unittest.TestCase):
@@ -41,6 +56,21 @@ class PrivateDownloadsTest(unittest.TestCase):
         self.assertEqual([p.name for p in (self.site / "guide").iterdir()], ["index.html"])
         self.assertFalse(any(p.is_symlink() for p in self.site.rglob("*")))
 
+    def test_offline_guide_can_open_the_client_even_without_a_download(self):
+        self.assertEqual(self.stage()["clients"], [])
+        markup = GuideMarkup()
+        markup.feed((self.site / "guide/index.html").read_text())
+        self.assertEqual(markup.links["launch"], "jms2://open")
+        self.assertEqual(markup.links["reopen"], "jms2://open")
+        self.assertIsNone(markup.links["download"])
+        catalog = (self.site / "download/languages.js").read_text()
+        messages = json.loads(catalog.partition("=")[2].strip().rstrip(";"))
+        self.assertEqual(messages["zh"]["title"], "安全连接到 JumpServer")
+        for locale, translations in messages.items():
+            with self.subTest(locale=locale):
+                for key in markup.translations:
+                    self.assertTrue(translations.get(key), key)
+
     def test_unapproved_clients_are_not_advertised(self):
         self.assertNotIn("private-access", (ROOT / "Dockerfile").read_text())
         self.assertIn('org.jumpserver.private-access.guide="1"', (ROOT / "Dockerfile-ee").read_text())
@@ -50,6 +80,34 @@ class PrivateDownloadsTest(unittest.TestCase):
             self.assertGreater((self.site / "download" / name).stat().st_size, 0)
         # A second run must not publish stale files from an earlier selection.
         self.stage(f"macos-arm64={self.package}", ok=False)
+
+    def test_launch_and_retry_only_forward_the_https_origin(self):
+        self.stage()
+        # Run the shipped script, including its initialization of both links.
+        subprocess.run(["node", "-e", r"""
+            const assert = require("node:assert/strict");
+            const vm = require("node:vm");
+            const fs = require("node:fs");
+            const script = ["languages.js", "guide.js"].map(name => fs.readFileSync(name, "utf8")).join("\n");
+            for (const origin of ["https://gateway.example:8443", "https://[2001:db8::1]", "http://example.test"]) {
+                const location = new URL(origin + "/path?site=https://other.example&token=secret#session");
+                const elements = new Map();
+                const document = {
+                    cookie: "", documentElement: {}, querySelectorAll: () => [], addEventListener() {},
+                    getElementById(id) {
+                        if (!elements.has(id)) elements.set(id, { href: "jms2://open", add() {}, setAttribute() {} });
+                        return elements.get(id);
+                    }
+                };
+                vm.runInNewContext(script, {
+                    document, location, navigator: { language: "en" }, Option: function() {},
+                    history: { replaceState() {} }, window: { addEventListener() {} }
+                });
+                const expected = location.protocol === "https:" ? "?site=" + encodeURIComponent(origin) : "";
+                for (const id of ["launch", "reopen"]) assert.equal(elements.get(id).href, "jms2://open" + expected);
+                assert.equal(elements.get("address").value, origin);
+            }
+        """], cwd=self.site / "download", check=True)
 
     def test_reject_unknown_or_unsafe_artifacts(self):
         alias = self.root / "alias.pkg"

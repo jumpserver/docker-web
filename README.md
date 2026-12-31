@@ -25,6 +25,8 @@ The EE image builds the adapter from `gateway-adapter/`. For older JDMC releases
 
 The EE image includes an offline connection guide under `/opt/private-access`. The matching installer serves it on the public authentication listener only in private-only mode. Ordinary and pilot deployments keep their existing home page and downloads.
 
+On a user click the guide opens `jms2://open?site=https%3A%2F%2Fgateway.example.org` with the current HTTPS origin, including any non-default port. Paths, queries, fragments and credentials are never forwarded. Users confirm the prefilled address in the client. Active sessions and pending logins only regain focus. Browsers cannot reliably detect an installed handler, so the guide offers downloads after 2.4 seconds in the foreground. Users can also open downloads directly if a prompt was dismissed, the scheme was blocked or the client is outdated. The manifest loads on demand and a download requires an explicit click.
+
 Pin a client with verified enrollment, helper installation and renewal in `client-version.txt`. Set the space-separated `PRIVATE_ACCESS_CLIENTS` build argument in `Dockerfile-ee` to the tested platforms, such as `macos-arm64`. The bundled 5.3.0 client predates enrollment, so the list defaults to empty and the page directs users to their administrator.
 
 `private-access/build.sh` hard-links the selected installers from `client.sh` in the same layer and records platform, filename, size and SHA-256. Keep the general tools directory private. Site-specific preview packages must exclude credentials, VPN private keys and TLS private keys.
